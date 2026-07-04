@@ -38,6 +38,11 @@ const pick = (o: Record<string, unknown>, ...keys: string[]) => {
   for (const k of keys) if (o[k] != null) return o[k];
   return null;
 };
+// HAE timestamps ("2026-06-17 06:30:00 -0500") parse in V8 as-is.
+const tsMs = (s: unknown): number | null => {
+  const t = Date.parse(String(s ?? ''));
+  return Number.isFinite(t) ? t : null;
+};
 // A night's sleep crosses midnight; attribute the whole session to the wake-up
 // day. Segments starting in the evening (>= 18:00 local) roll to the next day, so
 // "23:15 on the 16th" and "02:00 on the 17th" both land on the 17th.
@@ -71,11 +76,19 @@ export function reshape(body: any, userId: string) {
   // distance, time-based totals), AVERAGE everything else (rates/levels like heart
   // rate, weight, SpO2). If the app already sent one value per day, sum/avg of a
   // single point is that point — so this is also correct for pre-aggregated input.
+  // INVARIANT: each push REPLACES the day's row with the aggregate of THIS
+  // payload only, so the HAE export window must cover the whole day ("Today" /
+  // full-day). A delta window ("since last sync") would silently shrink totals.
   const CUMULATIVE = new Set([
     'step_count', 'active_energy', 'basal_energy_burned', 'apple_exercise_time',
     'apple_stand_time', 'apple_stand_hour', 'flights_climbed', 'time_in_daylight',
     'walking_running_distance', 'distance_walking_running', 'distance_cycling',
     'distance_swimming', 'swimming_stroke_count', 'dietary_energy', 'dietary_water',
+    // dietary intakes are per-entry amounts — three meals of protein must sum
+    'protein', 'carbohydrates', 'total_fat', 'saturated_fat', 'fiber',
+    'dietary_sugar', 'sodium', 'potassium', 'calcium', 'iron', 'dietary_caffeine',
+    'caffeine', 'mindful_minutes', 'apple_move_time', 'push_count',
+    'number_of_times_fallen', 'handwashing', 'toothbrushing',
   ]);
   const macc = new Map<string, any>();   // `${name}|${date}` → {_sum,_n,...}
   const sacc = new Map<string, any>();   // wake-day → sleep stage accumulator
@@ -94,9 +107,13 @@ export function reshape(body: any, userId: string) {
         // qty is the segment duration in hours (units 'hr'); `value` is the stage.
         const dur = num(pick(pt, 'qty', 'value'));
         const stage = String(pick(pt, 'value', 'stage') ?? '').toLowerCase().replace(/[^a-z]/g, '');
-        const a = sacc.get(day) ?? { core: 0, deep: 0, rem: 0, awake: 0, asleepUnspec: 0, inBedOnly: 0, source: pick(pt, 'source') ?? null };
         const bucket = SLEEP_STAGE[stage];
-        if (bucket && dur != null) a[bucket] += dur;
+        // Skip points that aren't parseable stage segments (e.g. a push with HAE
+        // aggregation ON) BEFORE creating the accumulator — otherwise an
+        // all-zero sleep row is emitted and overwrites a previously good night.
+        if (!bucket || dur == null) continue;
+        const a = sacc.get(day) ?? { core: 0, deep: 0, rem: 0, awake: 0, asleepUnspec: 0, inBedOnly: 0, source: pick(pt, 'source') ?? null };
+        a[bucket] += dur;
         const s = pick(pt, 'start', 'startDate'), e = pick(pt, 'end', 'endDate');
         if (s && (!a.sleepStart || String(s) < a.sleepStart)) a.sleepStart = String(s);
         if (e && (!a.sleepEnd || String(e) > a.sleepEnd)) a.sleepEnd = String(e);
@@ -108,12 +125,19 @@ export function reshape(body: any, userId: string) {
     for (const pt of (metric?.data ?? []) as any[]) {
       const date = dayOf(pt?.date);
       if (!date) continue;
+      const source = pick(pt, 'source') ?? null;
+      const acc = (mname: string, q: number) => {
+        const key = `${mname}|${date}`;
+        const a = macc.get(key) ?? { metric: mname, date, units, source, _sum: 0, _n: 0 };
+        a._sum += q; a._n += 1;
+        macc.set(key, a);
+      };
       const qty = num(pick(pt, 'qty', 'Avg', 'avg', 'value'));
-      if (qty == null) continue;
-      const key = `${name}|${date}`;
-      const a = macc.get(key) ?? { metric: name, date, units, source: pick(pt, 'source') ?? null, _sum: 0, _n: 0 };
-      a._sum += qty; a._n += 1;
-      macc.set(key, a);
+      if (qty != null) { acc(name, qty); continue; }
+      // Compound points (blood pressure): {systolic, diastolic} → two metrics.
+      const sys = num(pick(pt, 'systolic')), dia = num(pick(pt, 'diastolic'));
+      if (sys != null) acc(`${name}_systolic`, sys);
+      if (dia != null) acc(`${name}_diastolic`, dia);
     }
   }
 
@@ -138,12 +162,23 @@ export function reshape(body: any, userId: string) {
     const start = pick(w, 'start', 'startDate', 'startTime');
     if (!start) continue;
     const type = String(pick(w, 'name', 'type', 'workoutActivityType') ?? 'Workout');
-    let durationMin = num(pick(w, 'duration'));
-    // Health Auto Export usually reports duration in seconds; normalise to minutes.
-    if (durationMin != null && durationMin > 600) durationMin = durationMin / 60;
+    const end = pick(w, 'end', 'endDate', 'endTime');
+    // Duration from end−start when both timestamps parse — HAE's `duration`
+    // field is unit-ambiguous (usually seconds, no unit attached), and a
+    // threshold heuristic mislabels anything ≤10 min. Fall back to the raw
+    // field (normalised from seconds when clearly too large) only if a
+    // timestamp is missing.
+    let durationMin: number | null = null;
+    const sMs = tsMs(start), eMs = tsMs(end);
+    if (sMs != null && eMs != null && eMs > sMs) {
+      durationMin = (eMs - sMs) / 60000;
+    } else {
+      durationMin = num(pick(w, 'duration'));
+      if (durationMin != null && durationMin > 600) durationMin = durationMin / 60;
+    }
     add(`workout:${String(start)}`, {
       kind: 'workout', type,
-      start: String(start), end: pick(w, 'end', 'endDate', 'endTime') ?? null,
+      start: String(start), end: end ?? null,
       durationMin,
       avgHr: num(pick(w, 'avgHeartRate', 'averageHeartRate', 'avgHr')),
       maxHr: num(pick(w, 'maxHeartRate', 'maximumHeartRate', 'maxHr')),
@@ -171,14 +206,21 @@ async function handler(req: Request): Promise<Response> {
   const headerToken = auth.replace(/^Bearer\s+/i, '').trim();
   const altHeader = (req.headers.get('x-api-key') || req.headers.get('x-health-key') || '').trim();
   const qpKey = (url.searchParams.get('key') || url.searchParams.get('secret') || '').trim();
-  const token = headerToken || altHeader || qpKey;
-  if (!SECRET || token !== SECRET) return new Response('unauthorized', { status: 401 });
+  // Accept if ANY presented credential matches — a proxy that auto-attaches an
+  // unrelated Authorization header must not block an otherwise valid ?key=.
+  const candidates = [headerToken, altHeader, qpKey].filter(Boolean);
+  if (!SECRET || !candidates.some((t) => t === SECRET)) return new Response('unauthorized', { status: 401 });
   if (!USER_ID) return new Response('server not configured (HEALTH_INGEST_USER_ID)', { status: 500 });
 
   let body: any;
   try { body = await req.json(); } catch { return new Response('bad json', { status: 400 }); }
 
-  const rows = reshape(body, USER_ID);
+  // Valid JSON with an unexpected shape (non-array metrics/data etc.) is the
+  // sender's error — answer 400 so it doesn't retry forever against a 500.
+  let rows: ReturnType<typeof reshape>;
+  try { rows = reshape(body, USER_ID); } catch (e) {
+    return json({ ok: false, error: `unrecognized payload shape: ${(e as Error).message}` }, 400);
+  }
   if (!rows.length) return json({ ok: true, upserted: 0 });
 
   // Dedupe by id: a single upsert statement can't touch the same (user_id,id)
@@ -199,7 +241,9 @@ async function handler(req: Request): Promise<Response> {
   for (let i = 0; i < stamped.length; i += 500) {
     const chunk = stamped.slice(i, i + 500);
     const res = await fetch(endpoint, { method: 'POST', headers, body: JSON.stringify(chunk) });
-    if (!res.ok) return json({ ok: false, error: `upsert ${res.status}: ${await res.text()}` }, 500);
+    // `upserted: i` = rows committed before the failing chunk; the upsert is
+    // idempotent, so the sender's full retry converges.
+    if (!res.ok) return json({ ok: false, upserted: i, error: `upsert ${res.status}: ${await res.text()}` }, 500);
   }
 
   return json({ ok: true, upserted: stamped.length });

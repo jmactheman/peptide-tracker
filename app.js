@@ -108,29 +108,6 @@ function localDateStr(d) {
     d = d || new Date();
     return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
 }
-function fmtDateShort(d) {
-    return d.toLocaleDateString('en-US', { month:'short', day:'numeric', year:'2-digit' });
-}
-function fmtDateTime(iso) {
-    return new Date(iso).toLocaleDateString('en-US', { month:'short', day:'numeric', year:'numeric' });
-}
-
-function calcDaysRemaining(p) {
-    if (!p.dailyDose || !p.dosesPerWeek) return null;
-    var vc    = vialCapacity(p);
-    var total = p.vialsOnHand * vc;
-    var daily = p.dailyDose * (p.dosesPerWeek / 7);
-    if (!daily) return null;
-    return Math.floor(total / daily);
-}
-
-function daysClass(d) {
-    if (d === null) return '';
-    if (d <= 7)  return 'days-crit';
-    if (d <= 21) return 'days-warn';
-    return 'days-ok';
-}
-
 function calcReconInfo(p) {
     if (!p.reconstituted) return null;
     var wml   = p.reconstituted.waterMl;
@@ -979,7 +956,6 @@ async function endCycle(cycleId, washoutWeeks) {
     try { await dbPut('cycles', cycle); } catch(err) { alert('Save failed: ' + err.message); return; }
     renderSupply();
     renderCycles();
-    closeModal('cycle-modal');
     closeModal('washout-modal');
 }
 
@@ -1101,18 +1077,40 @@ function cycleLastDoseLabel(p) {
     }
     return '—';
 }
+// Monday (local midnight) of the current week.
+function weekMonday() {
+    var now = new Date(); now.setHours(0,0,0,0);
+    now.setDate(now.getDate() - ((now.getDay() + 6) % 7));
+    return now;
+}
+// How many scheduled days fall in [startStr, endStr] (inclusive YYYY-MM-DD).
+function countScheduledDays(days, startStr, endStr) {
+    var n = 0;
+    var d = new Date(startStr + 'T00:00:00');
+    var end = new Date(endStr + 'T00:00:00');
+    while (d <= end) {
+        if (days.indexOf(d.getDay()) > -1) n++;
+        d.setDate(d.getDate() + 1);
+    }
+    return n;
+}
 function cycleThisWeekDots(p, color) {
     var days = cycleScheduleDays(p);
     if (!days || !days.length) return '<span style="color:#52525b;font-size:10px;">—</span>';
-    var dow = new Date().getDay();
-    var todayIdx = (dow + 6) % 7;
+    var todayIdx = (new Date().getDay() + 6) % 7;
+    var monday = weekMonday();
     var idxs = days.map(function(d) { return (d + 6) % 7; }).sort(function(a,b){return a-b;});
     return idxs.map(function(idx) {
-        var done  = idx < todayIdx;
-        var today = idx === todayIdx;
+        // Filled = a dose was actually logged that day (a skipped Monday must
+        // not render as done just because it's in the past).
+        var d = new Date(monday); d.setDate(monday.getDate() + idx);
+        var ds = localDateStr(d);
+        var logged = (appData.doses || []).some(function(x) { return x.peptideId === p.id && x.date === ds; });
+        var today  = idx === todayIdx;
+        var missed = idx < todayIdx && !logged;
         return '<div style="width:9px;height:9px;border-radius:5px;' +
-            'background:' + (done ? color : 'transparent') + ';' +
-            'border:1.5px solid ' + ((done || today) ? color : '#333') + ';' +
+            'background:' + (logged ? color : 'transparent') + ';' +
+            'border:1.5px solid ' + ((logged || today) ? color : (missed ? '#7f1d1d' : '#333')) + ';' +
             (today ? 'box-shadow:0 0 0 2px ' + color + '33;' : '') +
             'flex-shrink:0;"></div>';
     }).join('');
@@ -1416,20 +1414,16 @@ function showCycleDetail(cycleId) {
 
     var isActiveCycle = c.status === 'active';
     var scheduleDays = cycleScheduleDays(p);
-    var actualDoses = getCycleDoses(cycleId).length;
+    var cycDoses = getCycleDoses(cycleId);
+    var actualDoses = cycDoses.length;
     var adherence = 100;
     if (scheduleDays && scheduleDays.length) {
-        var expectedDoses;
-        if (isActiveCycle) {
-            var todayMonIdx = (new Date().getDay() + 6) % 7;
-            var scheduledIdxs = scheduleDays.map(function(d) { return (d + 6) % 7; }).sort(function(a,b){return a-b;});
-            var doneDots = scheduledIdxs.filter(function(idx) { return idx <= todayMonIdx; }).length;
-            expectedDoses = Math.floor(cycleWeekOf(c)) * dpw + doneDots;
-        } else {
-            // Completed cycle: judge adherence against the whole planned run,
-            // not against today's position in the calendar week.
-            expectedDoses = (c.plannedDuration || 0) * dpw;
-        }
+        // Expected = scheduled days actually elapsed in the cycle (start →
+        // today for active, start → end for completed). Counting real dates
+        // avoids the cycle-week vs calendar-week mismatch that misjudged any
+        // cycle not starting on a Monday.
+        var adhEnd = isActiveCycle ? localDateStr() : (c.endDate || localDateStr());
+        var expectedDoses = countScheduledDays(scheduleDays, c.startDate, adhEnd);
         adherence = expectedDoses > 0 ? Math.min(100, Math.round(actualDoses / expectedDoses * 100)) : 100;
     }
 
@@ -1445,11 +1439,14 @@ function showCycleDetail(cycleId) {
         : '<span style="font-size:10px;color:#22c55e;font-family:\'SF Mono\',ui-monospace,monospace;letter-spacing:0.08em;font-weight:700;">✓ COVERS CYCLE</span>';
 
     var weekDayLabels = ['M','T','W','T','F','S','S'];
-    var dow = new Date().getDay();
-    var todayMonIdx2 = (dow + 6) % 7;
+    var todayMonIdx2 = (new Date().getDay() + 6) % 7;
+    var weekMon = weekMonday();
     var weekCells = weekDayLabels.map(function(lbl, i) {
         var jsDay = (i + 1) % 7;
         var isScheduled = scheduleDays ? scheduleDays.indexOf(jsDay) > -1 : false;
+        var cellDate = new Date(weekMon); cellDate.setDate(weekMon.getDate() + i);
+        var cellDs = localDateStr(cellDate);
+        var logged = cycDoses.some(function(d) { return d.date === cellDs; });
         var isPast  = i < todayMonIdx2;
         var isToday = i === todayMonIdx2;
         var cellBg = isToday ? color + '22' : '#1a1a1a';
@@ -1457,10 +1454,13 @@ function showCycleDetail(cycleId) {
         var lblColor = isToday ? color : '#52525b';
         var dotHtml;
         if (isScheduled) {
-            var dotFill = (isPast || isToday) ? color : 'transparent';
-            var dotBorder = (isPast || isToday) ? color : '#333';
-            var dotGlyph = isPast ? '✓' : (isToday ? '!' : '');
-            dotHtml = '<div style="width:14px;height:14px;border-radius:7px;background:' + dotFill + ';border:1.5px solid ' + dotBorder + ';display:flex;align-items:center;justify-content:center;font-size:9px;color:#fff;font-weight:800;">' + dotGlyph + '</div>';
+            // ✓ only for days a dose was actually logged; a skipped day shows ✗
+            // instead of silently passing as done.
+            var dotFill = logged ? color : 'transparent';
+            var dotBorder = logged ? color : (isToday ? color : (isPast ? '#7f1d1d' : '#333'));
+            var dotGlyph = logged ? '✓' : (isToday ? '!' : (isPast ? '✗' : ''));
+            var dotColor = (!logged && isPast && !isToday) ? '#b91c1c' : '#fff';
+            dotHtml = '<div style="width:14px;height:14px;border-radius:7px;background:' + dotFill + ';border:1.5px solid ' + dotBorder + ';display:flex;align-items:center;justify-content:center;font-size:9px;color:' + dotColor + ';font-weight:800;">' + dotGlyph + '</div>';
         } else {
             dotHtml = '<div style="width:3px;height:3px;border-radius:2px;background:#52525b;"></div>';
         }
@@ -1470,7 +1470,7 @@ function showCycleDetail(cycleId) {
         '</div>';
     }).join('');
 
-    var recentDoses = getCycleDoses(cycleId).slice().sort(function(a,b) {
+    var recentDoses = cycDoses.slice().sort(function(a,b) {
         return (b.date + (b.time||'')).localeCompare(a.date + (a.time||''));
     }).slice(0, 5);
 
@@ -1637,11 +1637,6 @@ document.getElementById('washout-skip-btn').addEventListener('click', function()
     if (id) endCycle(id, 0);
 });
 
-// openCycleModal: redirect to inline detail so endCycle closeModal('cycle-modal') stays safe
-function openCycleModal(cycleId) {
-    showCycleDetail(cycleId);
-}
-
 // ── DOSE LOG ──────────────────────────────────────────────────
 function updateDoseDropdown() {
     var sel = document.getElementById('ld-pep-select');
@@ -1653,30 +1648,6 @@ function updateDoseDropdown() {
         }).join('');
     if (cur && (appData.peptides || []).find(function(x) { return x.id === cur; })) sel.value = cur;
 }
-
-document.getElementById('dose-peptide').addEventListener('change', function() {
-    var id  = this.value;
-    var ref = document.getElementById('quick-reference');
-    var cnt = document.getElementById('quick-reference-content');
-    if (!id) { ref.style.display = 'none'; return; }
-    var p = appData.peptides.find(function(x) { return x.id === id; });
-    if (!p) { ref.style.display = 'none'; return; }
-
-    var du = dispUnit(p);
-    document.getElementById('log-dose-label').textContent = 'Dose (' + du + ') *';
-    if (p.dailyDose) document.getElementById('dose-amount').value = dispAmt(p.dailyDose, p);
-
-    if (p.reconstituted) {
-        var ri = calcReconInfo(p);
-        cnt.innerHTML = '<div class="dose-calc">' +
-            '<p><strong>' + escapeHtml(p.name) + '</strong> — Active vial</p>' +
-            '<p>Draw <span class="highlight">' + ri.mlPerDose.toFixed(3) + ' mL</span> — <span class="highlight">' + ri.units.toFixed(1) + ' units</span></p>' +
-            '<p>For ' + dispAmt(p.dailyDose, p) + ' ' + du + ' | Remaining: ' + ri.remainingUnits.toFixed(1) + ' ' + du + ' (' + ri.dosesRemaining + ' doses)</p></div>';
-    } else {
-        cnt.innerHTML = '<div class="dose-calc" style="border:1px solid var(--warning);background:rgba(245,158,11,0.08);"><p><strong>⚠️ ' + escapeHtml(p.name) + ' not reconstituted.</strong></p></div>';
-    }
-    ref.style.display = 'block';
-});
 
 document.getElementById('dose-date').value = localDateStr();
 
@@ -2362,8 +2333,6 @@ function toggleBodyView(v, containerId, callbackFn, peptideId) {
 }
 
 function renderSiteRotation(containerId, callbackFn, peptideId) {
-    containerId = containerId || 'rotation-grid';
-    callbackFn  = callbackFn  || 'selectSiteFromBody';
     var grid = document.getElementById(containerId);
     if (!grid) return;
 
@@ -2451,16 +2420,6 @@ function renderSiteRotation(containerId, callbackFn, peptideId) {
         var g = grid.querySelector('.body-site[data-site="' + selSite.replace(/"/g, '\\"') + '"]');
         if (g) g.classList.add('selected');
     }
-}
-
-function selectSiteFromBody(site) {
-    var inp = document.getElementById('injection-site');
-    if (inp) inp.value = site;
-    var lbl = document.getElementById('selected-site-display');
-    if (lbl) lbl.textContent = site;
-    document.querySelectorAll('#rotation-grid .body-site').forEach(function(g) { g.classList.remove('selected'); });
-    var picked = document.querySelector('#rotation-grid .body-site[data-site="' + site.replace(/"/g, '\\"') + '"]');
-    if (picked) picked.classList.add('selected');
 }
 
 function selectSiteForModal(site) {
@@ -2688,57 +2647,6 @@ function dlCSV(rows, name) {
 }
 
 // ── CALENDAR ──────────────────────────────────────────────────
-var calDate = new Date();
-
-function renderCalendar() {
-    var grid   = document.getElementById('calendar-grid');
-    var header = document.getElementById('calendar-month-year');
-    var year   = calDate.getFullYear(), month = calDate.getMonth();
-    header.textContent = new Date(year, month).toLocaleDateString('en-US', { month:'long', year:'numeric' });
-
-    var fd  = new Date(year, month, 1).getDay();
-    var dim = new Date(year, month + 1, 0).getDate();
-    var pl  = new Date(year, month, 0).getDate();
-    var today = new Date(); today.setHours(0,0,0,0);
-
-    var html = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat']
-        .map(function(d) { return '<div class="cal-day-header">' + d + '</div>'; }).join('');
-
-    for (var i = fd - 1; i >= 0; i--) html += '<div class="cal-day other-month"><div class="cal-day-num">' + (pl - i) + '</div></div>';
-
-    for (var day = 1; day <= dim; day++) {
-        var ds  = year + '-' + String(month + 1).padStart(2,'0') + '-' + String(day).padStart(2,'0');
-        var ds2 = ds; // closure capture
-        var isT = new Date(year, month, day).getTime() === today.getTime();
-        var dd  = (appData.doses || []).filter(function(d) { return d.date === ds2; });
-
-        var chipsHtml = dd.map(function(d) {
-            var p  = appData.peptides.find(function(x) { return x.id === d.peptideId; });
-            var bg = p ? getPeptideColor(p) : 'var(--accent)';
-            return '<div class="cal-dose" style="background:' + bg + ';" title="' + escapeHtml(d.peptideName) + ': ' + d.amount + ' ' + (d.unit||'mcg') + '">' + escapeHtml(d.peptideName) + '</div>';
-        }).join('');
-
-        var MAX_DOTS = 3;
-        var dotsHtml = '';
-        if (dd.length) {
-            var dotSpans = dd.slice(0, MAX_DOTS).map(function(d) {
-                var p  = appData.peptides.find(function(x) { return x.id === d.peptideId; });
-                var bg = p ? getPeptideColor(p) : 'var(--accent)';
-                return '<span class="cal-dot" style="background:' + bg + ';" title="' + escapeHtml(d.peptideName) + '"></span>';
-            }).join('');
-            var badge = dd.length > MAX_DOTS ? '<span class="cal-dot-badge">+' + (dd.length - MAX_DOTS) + '</span>' : '';
-            dotsHtml = '<div class="cal-dots-row">' + dotSpans + badge + '</div>';
-        }
-
-        html += '<div class="cal-day' + (isT ? ' today' : '') + '" onclick="openDayModal(\'' + ds2 + '\')">' +
-                '<div class="cal-day-num">' + day + '</div>' + chipsHtml + dotsHtml + '</div>';
-    }
-
-    var rem = 42 - (fd + dim);
-    for (var j = 1; j <= rem; j++) html += '<div class="cal-day other-month"><div class="cal-day-num">' + j + '</div></div>';
-    grid.innerHTML = html;
-}
-
 // Dashboard calendar nav
 document.getElementById('dash-prev-month').addEventListener('click', function() { dashCalDate.setMonth(dashCalDate.getMonth() - 1); renderDashCalendar(); });
 document.getElementById('dash-next-month').addEventListener('click', function() { dashCalDate.setMonth(dashCalDate.getMonth() + 1); renderDashCalendar(); });
@@ -3264,7 +3172,6 @@ function startCycleManual(peptideId) {
 }
 
 // legacy stub — no longer called but left to avoid reference errors
-function openDayModal(dateStr) { selectDashDay(dateStr); }
 
 // ── PROTOCOL TEMPLATES ────────────────────────────────────────
 function openCreateProtocolModal() {

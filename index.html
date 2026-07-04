@@ -10,7 +10,7 @@
     <link rel="apple-touch-icon" sizes="1024x1024" href="icon.png">
     <link rel="manifest" href="manifest.json">
     <title>PepBros Tracker</title>
-    <link rel="stylesheet" href="styles.css?v=33">
+    <link rel="stylesheet" href="styles.css?v=34">
 </head>
 <body>
 
@@ -101,7 +101,7 @@
                     <div class="form-group">
                         <label id="dose-label">My Dose</label>
                         <div class="dose-row">
-                            <input type="number" id="daily-dose" step="0.01" min="0" placeholder="e.g. 0.5">
+                            <input type="number" id="daily-dose" step="any" min="0" placeholder="e.g. 0.5">
                             <select id="quick-dose-unit" class="dose-unit-select" style="display:none;">
                                 <option value="mcg">mcg</option>
                                 <option value="mg" selected>mg</option>
@@ -194,7 +194,7 @@
                             <label class="ld-form-label" for="dose-amount">Dose</label>
                             <div class="ld-form-input-wrap">
                                 <input type="number" class="ld-form-input ld-form-amount"
-                                       id="dose-amount" step="0.01" min="0"
+                                       id="dose-amount" step="any" min="0"
                                        inputmode="decimal" placeholder="0"
                                        oninput="ldRecalcUnits()">
                                 <span class="ld-form-suffix" id="ld-meta-unit">mg</span>
@@ -255,11 +255,6 @@
             </form>
         </div>
 
-        <!-- Dosing reference panel (unchanged) -->
-        <div class="card" id="quick-reference" style="display:none;">
-            <h2>Dosing Reference</h2>
-            <div id="quick-reference-content"></div>
-        </div>
     </div>
 
     <!-- ── HISTORY ────────────────────────────────────────── -->
@@ -518,7 +513,7 @@
                 <div class="form-group">
                     <label id="edit-dose-label">My Dose</label>
                     <div class="dose-row">
-                        <input type="number" id="edit-dose" step="0.01" min="0">
+                        <input type="number" id="edit-dose" step="any" min="0">
                         <select id="edit-quick-dose-unit" class="dose-unit-select" style="display:none;">
                             <option value="mcg">mcg</option>
                             <option value="mg">mg</option>
@@ -583,17 +578,6 @@
     </div>
 </div>
 
-<div class="modal-overlay" id="cycle-modal">
-    <div class="modal">
-        <h2>🔄 Cycle Details</h2>
-        <div id="cycle-modal-content"></div>
-        <div class="modal-actions">
-            <button type="button" class="btn-ghost btn-small" onclick="closeModal('cycle-modal')">Close</button>
-            <button type="button" class="btn-danger btn-small" id="cycle-end-btn" style="display:none;">End Cycle</button>
-        </div>
-    </div>
-</div>
-
 <div class="modal-overlay" id="washout-modal">
     <div class="modal">
         <h2>🏁 End Cycle</h2>
@@ -635,7 +619,7 @@
             <span class="sp-dose-label">Dose</span>
             <div class="sp-dose-wrap">
                 <input type="number" class="sp-dose-input" id="site-picker-dose-input"
-                       step="0.01" min="0" inputmode="decimal">
+                       step="any" min="0" inputmode="decimal">
                 <select class="sp-dose-unit-select" id="site-picker-dose-unit">
                     <option value="mcg">mcg</option>
                     <option value="mg">mg</option>
@@ -663,7 +647,7 @@
                 <div class="form-group"><label>Time</label><input type="time" id="edit-dose-time"></div>
                 <div class="form-group">
                     <label id="edit-dose-amount-label">Dose *</label>
-                    <input type="number" id="edit-dose-amount" required step="0.01" min="0">
+                    <input type="number" id="edit-dose-amount" required step="any" min="0">
                 </div>
                 <div class="form-group">
                     <label>Injection Site</label>
@@ -712,7 +696,7 @@
             <div class="form-group full-width">
                 <label>Your Dose</label>
                 <div class="dose-row">
-                    <input type="number" id="calc-dose-amt" step="0.01" min="0" placeholder="e.g. 0.5">
+                    <input type="number" id="calc-dose-amt" step="any" min="0" placeholder="e.g. 0.5">
                     <select id="calc-dose-unit" class="dose-unit-select">
                         <option value="mcg">mcg</option>
                         <option value="mg" selected>mg</option>
@@ -750,12 +734,12 @@
     </div>
 </div>
 
-<script src="data.js?v=33"></script>
-<script src="db.js?v=33"></script>
-<script src="app.js?v=33"></script>
+<script src="data.js?v=34"></script>
+<script src="db.js?v=34"></script>
+<script src="app.js?v=34"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="auth.js?v=33"></script>
-<script src="sync.js?v=33"></script>
+<script src="auth.js?v=34"></script>
+<script src="sync.js?v=34"></script>
 <script>
 if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('/peptide-tracker/sw.js').catch(function() {});

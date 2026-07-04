@@ -1,6 +1,6 @@
 'use strict';
 
-var CACHE = 'pepbros-v48';
+var CACHE = 'pepbros-v49';
 var ASSETS = [
     '/peptide-tracker/',
     '/peptide-tracker/index.html',
