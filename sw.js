@@ -1,6 +1,6 @@
 'use strict';
 
-var CACHE = 'pepbros-v47';
+var CACHE = 'pepbros-v48';
 var ASSETS = [
     '/peptide-tracker/',
     '/peptide-tracker/index.html',
@@ -35,16 +35,22 @@ self.addEventListener('activate', function(e) {
     );
 });
 
-// Network-first: always try to fetch fresh, fall back to cache when offline
+// Network-first: always try to fetch fresh, fall back to cache when offline.
+// Only same-origin OK responses are cached (Supabase/CDN responses and errors
+// must never become offline fallbacks). Cache lookups ignore the ?v= cache-
+// buster so the unversioned precache can satisfy versioned asset requests.
 self.addEventListener('fetch', function(e) {
     if (e.request.method !== 'GET') return;
+    var sameOrigin = e.request.url.indexOf(self.location.origin) === 0;
     e.respondWith(
         fetch(e.request)
             .then(function(response) {
-                var clone = response.clone();
-                caches.open(CACHE).then(function(c) { c.put(e.request, clone); });
+                if (sameOrigin && response.ok) {
+                    var clone = response.clone();
+                    caches.open(CACHE).then(function(c) { c.put(e.request, clone); });
+                }
                 return response;
             })
-            .catch(function() { return caches.match(e.request); })
+            .catch(function() { return caches.match(e.request, { ignoreSearch: true }); })
     );
 });

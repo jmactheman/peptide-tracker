@@ -50,6 +50,14 @@ function errText(e) {
     return e.message || e.error_description || e.hint || e.code || JSON.stringify(e);
 }
 
+// Compare sync timestamps numerically. Local stamps are `toISOString()` (…Z)
+// while PostgREST echoes timestamptz as offset form (…+00:00); lexicographic
+// comparison of the two formats misorders ties, so parse to epoch ms.
+function tsMs(s) {
+    var t = Date.parse(s || '');
+    return isNaN(t) ? 0 : t;
+}
+
 function rowForRecord(rec, uid) {
     return { id: rec.id, user_id: uid, data: rec, updated_at: rec.updatedAt || nowISO(), deleted: false };
 }
@@ -90,7 +98,7 @@ async function _mergeRemoteRow(store, row, tombByKey) {
         // Cloud says this record was deleted.
         if (localRec) {
             var lts = localRec.updatedAt || '';
-            if (remoteTs >= lts) { await dbDelete(store, id, { raw: true }); return 1; }
+            if (tsMs(remoteTs) >= tsMs(lts)) { await dbDelete(store, id, { raw: true }); return 1; }
         }
         return 0; // already absent, or local edit is newer (will push & resurrect)
     }
@@ -98,7 +106,7 @@ async function _mergeRemoteRow(store, row, tombByKey) {
     // Cloud has a live record.
     if (localTomb) {
         // Locally deleted but not yet pushed.
-        if (localTomb.updatedAt > remoteTs) return 0;   // local delete wins
+        if (tsMs(localTomb.updatedAt) > tsMs(remoteTs)) return 0;   // local delete wins
         await dbPut(store, row.data, { raw: true });    // cloud is newer → resurrect
         await dbClearTombstone(key);
         return 1;
@@ -107,7 +115,7 @@ async function _mergeRemoteRow(store, row, tombByKey) {
     if (!localRec) { await dbPut(store, row.data, { raw: true }); return 1; } // new from cloud
 
     var localTs = localRec.updatedAt || '';
-    if (remoteTs > localTs) { await dbPut(store, row.data, { raw: true }); return 1; } // cloud newer
+    if (tsMs(remoteTs) > tsMs(localTs)) { await dbPut(store, row.data, { raw: true }); return 1; } // cloud newer
     return 0; // local newer/equal → keep (pushed below if dirty)
 }
 
@@ -138,7 +146,13 @@ async function _pushAll(uid) {
         count += byStore[s].length;
     }
 
-    for (var j = 0; j < pendBefore.length; j++) await dbClearPending(pendBefore[j].key);
+    // Only clear entries that weren't re-dirtied while the network upserts were
+    // in flight — an edit during the push re-stamps its pending entry's `t`.
+    for (var j = 0; j < pendBefore.length; j++) {
+        var cur = await dbGet('_pending', pendBefore[j].key);
+        if (cur && cur.t && pendBefore[j].t && cur.t > pendBefore[j].t) continue;
+        await dbClearPending(pendBefore[j].key);
+    }
     return count;
 }
 
@@ -150,7 +164,10 @@ async function _pushPending(uid) {
     for (var i = 0; i < pend.length; i++) {
         var p = pend[i], row;
         if (p.op === 'delete') {
-            row = { id: p.id, user_id: uid, data: {}, updated_at: nowISO(), deleted: true };
+            // Use the tombstone's own timestamp — stamping push time would let
+            // an offline delete beat edits other devices made after it.
+            var tomb = await dbGet('_tombstones', p.key);
+            row = rowForTombstone(tomb || { id: p.id }, uid);
         } else {
             var rec = await dbGet(p.store, p.id);
             if (!rec) { await dbClearPending(p.key); continue; }
@@ -158,6 +175,8 @@ async function _pushPending(uid) {
         }
         var res = await sb.from(p.store).upsert([row], { onConflict: 'user_id,id' });
         if (res.error) throw res.error;          // leave pending → retried next nudge
+        var cur = await dbGet('_pending', p.key);
+        if (cur && cur.t && p.t && cur.t > p.t) continue; // re-dirtied mid-push
         await dbClearPending(p.key);
         count++;
     }
@@ -190,6 +209,9 @@ async function fullSync() {
         if (owner && owner !== uid) {
             setSyncStatus('Switching account…');
             await wipeLocalForSwitch();
+            // Claim the device NOW — if the pull below fails, the next sync
+            // must not see the old owner and wipe this account's fresh data.
+            setLocalOwner(uid);
             await reloadLocalUI();
         }
 
@@ -212,18 +234,26 @@ async function fullSync() {
 
 // Incremental push of local edits (debounced via onLocalChange).
 async function pushChanges() {
-    if (!syncEnabled() || _busy) return;
+    if (!syncEnabled()) return;
+    if (_busy) { onLocalChange(); return; }  // sync in flight — re-arm, don't drop
     if (isOffline()) { setSyncStatus('Offline — changes saved, will sync later'); return; }
     _busy = true;
     var deferToFull = false;
     try {
         var uid = await resolveUid();
-        if (!uid) return;
-        // Different account owns this device's data → needs a full reconcile, not a push.
+        if (!uid) { setSyncStatus('Signed out — changes saved on this device only'); return; }
+        // Unowned device (first sign-in) or a different account's data → both
+        // need the full reconcile (which adopts/wipes and sets the owner), not
+        // an incremental push that could adopt data into the wrong account.
+        // NOTE: no `return` here — returning inside try would skip the
+        // `if (deferToFull)` call after the finally block.
         var owner = getLocalOwner();
-        if (owner && owner !== uid) { deferToFull = true; return; }
-        var n = await _pushPending(uid);
-        if (n) setSyncStatus('Backed up ✓');
+        if (owner !== uid) {
+            deferToFull = true;
+        } else {
+            var n = await _pushPending(uid);
+            if (n) setSyncStatus('Backed up ✓');
+        }
     } catch (e) {
         console.warn('[sync] pushChanges failed:', e);
         setSyncStatus('Sync error: ' + errText(e));
@@ -239,13 +269,19 @@ function forceSync() {
     fullSync();
 }
 
-// Permanently delete every cloud row owned by the signed-in user (RLS scopes
-// the delete to their own rows). Used by "Delete all my data".
+// Permanently delete the signed-in user's cloud data (RLS scopes writes to
+// their own rows). Used by "Delete all my data". Rows are blanked and
+// tombstoned rather than hard-deleted: other signed-in devices only learn
+// about deletions from tombstones — hard-deleted rows would leave their local
+// copies intact and be silently re-uploaded on their next sync.
 async function deleteAccountData() {
     var uid = await resolveUid();
     if (!uid) throw new Error('Not signed in');
+    var ts = nowISO();
     for (var i = 0; i < STORES.length; i++) {
-        var res = await sb.from(STORES[i]).delete().eq('user_id', uid);
+        var res = await sb.from(STORES[i])
+            .update({ data: {}, deleted: true, updated_at: ts })
+            .eq('user_id', uid);
         if (res.error) throw res.error;
     }
 }

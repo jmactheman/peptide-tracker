@@ -83,7 +83,8 @@ function dbPut(store, obj, opts) {
             tx.objectStore(store).put(obj);
             if (doSync) {
                 var k = syncKey(store, obj.id);
-                tx.objectStore('_pending').put({ key: k, store: store, id: obj.id, op: 'put' });
+                // `t` lets sync detect entries re-dirtied while a push is in flight
+                tx.objectStore('_pending').put({ key: k, store: store, id: obj.id, op: 'put', t: Date.now() });
                 tx.objectStore('_tombstones').delete(k); // un-delete on resurrection
             }
             tx.oncomplete = function() {
@@ -116,7 +117,7 @@ function dbDelete(store, id, opts) {
             var tx = db.transaction([store, '_tombstones', '_pending'], 'readwrite');
             tx.objectStore(store).delete(id);
             tx.objectStore('_tombstones').put({ key: k, store: store, id: id, updatedAt: nowISO() });
-            tx.objectStore('_pending').put({ key: k, store: store, id: id, op: 'delete' });
+            tx.objectStore('_pending').put({ key: k, store: store, id: id, op: 'delete', t: Date.now() });
             tx.oncomplete = function() {
                 if (typeof onLocalChange === 'function') { try { onLocalChange(); } catch (e) {} }
                 resolve();

@@ -87,6 +87,13 @@ function doseToVialDepletion(amount, unit, p) {
     // units peptide (Quick mode, no vial) — no depletion math applies
     return 0;
 }
+// Vial capacity in the peptide's canonical depletion unit (see above):
+// mg-vials → mcg, IU-vials → IU, mL-vials → mL. `mgPerVial` holds the vial's
+// size in the peptide's own unit, so only mg needs the ×1000 scale-up.
+function vialCapacity(p) {
+    if (isIU(p) || p.unit === 'mL') return p.mgPerVial;
+    return p.mgPerVial * 1000;
+}
 function getPeptideColor(p) { return (p && p.color) ? p.color : 'var(--accent)'; }
 
 function escapeHtml(s) {
@@ -110,7 +117,7 @@ function fmtDateTime(iso) {
 
 function calcDaysRemaining(p) {
     if (!p.dailyDose || !p.dosesPerWeek) return null;
-    var vc    = isIU(p) ? p.mgPerVial : p.mgPerVial * 1000;
+    var vc    = vialCapacity(p);
     var total = p.vialsOnHand * vc;
     var daily = p.dailyDose * (p.dosesPerWeek / 7);
     if (!daily) return null;
@@ -127,7 +134,7 @@ function daysClass(d) {
 function calcReconInfo(p) {
     if (!p.reconstituted) return null;
     var wml   = p.reconstituted.waterMl;
-    var total = isIU(p) ? p.mgPerVial : p.mgPerVial * 1000;
+    var total = vialCapacity(p);
     var pml   = total / wml;
     var dose  = p.dailyDose || 0;
     var ml    = dose > 0 ? dose / pml : 0;
@@ -741,7 +748,7 @@ document.getElementById('water-ml').addEventListener('input', function() {
     var pre = document.getElementById('recon-preview');
     if (!p || !ml || ml <= 0) { pre.innerHTML = ''; return; }
 
-    var total = isIU(p) ? p.mgPerVial : p.mgPerVial * 1000;
+    var total = vialCapacity(p);
     var pml   = total / ml;
     var du    = isIU(p) ? 'IU' : 'mcg';
     var dose  = p.dailyDose || 0;
@@ -763,7 +770,7 @@ document.getElementById('reconstitute-form').addEventListener('submit', async fu
     var id = document.getElementById('recon-peptide-id').value;
     var p  = appData.peptides.find(function(x) { return x.id === id; });
     if (!p) return;
-    var total = isIU(p) ? p.mgPerVial : p.mgPerVial * 1000;
+    var total = vialCapacity(p);
     p.reconstituted = {
         waterType:        document.getElementById('water-type').value,
         waterMl:          parseFloat(document.getElementById('water-ml').value),
@@ -1020,7 +1027,7 @@ function cycleDaysLeft(c) {
     var start = new Date(c.startDate + 'T00:00:00');
     var end = new Date(start.getTime() + (c.plannedDuration || 0) * 7 * 86400000);
     var today = new Date(); today.setHours(0,0,0,0);
-    return Math.max(0, Math.ceil((end - today) / 86400000));
+    return Math.max(0, Math.round((end - today) / 86400000)); // round: DST-safe
 }
 function cycleEndDateStr(c) {
     var start = new Date(c.startDate + 'T00:00:00');
@@ -1033,10 +1040,11 @@ function cycleStartDateStr(c) {
 function cycleVialsUsed(c, p) {
     if (!p || !p.mgPerVial) return 0;
     var doses = getCycleDoses(c.id);
-    var vc = isIU(p) ? p.mgPerVial : p.mgPerVial * 1000;
+    var vc = vialCapacity(p);
     var total = doses.reduce(function(s, d) {
-        var amt = (d.unit === 'mg') ? d.amount * 1000 : d.amount;
-        return s + amt;
+        // Doses may be logged in syringe units / mL / mg — convert each to the
+        // vial's canonical depletion unit before summing against capacity.
+        return s + doseToVialDepletion(d.amount, d.unit || 'mcg', p);
     }, 0);
     return total / vc;
 }
@@ -1406,14 +1414,22 @@ function showCycleDetail(cycleId) {
     var simple = !p || (p.trackingMode || 'simple') === 'simple';
     var runsOutShort = !simple && supplyDays < dl;
 
+    var isActiveCycle = c.status === 'active';
     var scheduleDays = cycleScheduleDays(p);
     var actualDoses = getCycleDoses(cycleId).length;
     var adherence = 100;
     if (scheduleDays && scheduleDays.length) {
-        var todayMonIdx = (new Date().getDay() + 6) % 7;
-        var scheduledIdxs = scheduleDays.map(function(d) { return (d + 6) % 7; }).sort(function(a,b){return a-b;});
-        var doneDots = scheduledIdxs.filter(function(idx) { return idx <= todayMonIdx; }).length;
-        var expectedDoses = Math.floor(cycleWeekOf(c)) * dpw + doneDots;
+        var expectedDoses;
+        if (isActiveCycle) {
+            var todayMonIdx = (new Date().getDay() + 6) % 7;
+            var scheduledIdxs = scheduleDays.map(function(d) { return (d + 6) % 7; }).sort(function(a,b){return a-b;});
+            var doneDots = scheduledIdxs.filter(function(idx) { return idx <= todayMonIdx; }).length;
+            expectedDoses = Math.floor(cycleWeekOf(c)) * dpw + doneDots;
+        } else {
+            // Completed cycle: judge adherence against the whole planned run,
+            // not against today's position in the calendar week.
+            expectedDoses = (c.plannedDuration || 0) * dpw;
+        }
         adherence = expectedDoses > 0 ? Math.min(100, Math.round(actualDoses / expectedDoses * 100)) : 100;
     }
 
@@ -1485,7 +1501,7 @@ function showCycleDetail(cycleId) {
         '<div class="cyc-detail-back" onclick="hideCycleDetail()">‹ Cycles</div>' +
         '<div style="padding:0 18px 6px;">' +
             '<div style="font-size:24px;font-weight:700;letter-spacing:-0.02em;">' + escapeHtml(c.peptideName) + '</div>' +
-            '<div class="cyc-mono" style="font-size:12px;color:#71717a;margin-top:3px;letter-spacing:0.04em;">' + doseStr + ' · ' + dpw + '× / wk · ' + dl + 'd left</div>' +
+            '<div class="cyc-mono" style="font-size:12px;color:#71717a;margin-top:3px;letter-spacing:0.04em;">' + doseStr + ' · ' + dpw + '× / wk · ' + (isActiveCycle ? dl + 'd left' : 'ended ' + cycleEndDateStr(c)) + '</div>' +
         '</div>' +
         '<div style="padding:0 18px;">' +
             '<div class="cyc-detail-hero" style="position:relative;overflow:hidden;">' +
@@ -1493,7 +1509,7 @@ function showCycleDetail(cycleId) {
                 '<div style="display:flex;align-items:center;gap:16px;">' +
                     largeRing +
                     '<div style="flex:1;min-width:0;">' +
-                        '<div class="cyc-mono" style="font-size:11px;color:' + color + ';letter-spacing:0.14em;font-weight:700;">ACTIVE</div>' +
+                        '<div class="cyc-mono" style="font-size:11px;color:' + color + ';letter-spacing:0.14em;font-weight:700;">' + (isActiveCycle ? 'ACTIVE' : 'COMPLETED') + '</div>' +
                         '<div class="cyc-mono" style="font-size:26px;font-weight:700;margin-top:2px;letter-spacing:-0.03em;line-height:1;">' + adherence + '%</div>' +
                         '<div class="cyc-mono" style="font-size:10px;color:#52525b;letter-spacing:0.1em;text-transform:uppercase;margin-top:2px;">ADHERENCE</div>' +
                         '<div class="cyc-mono" style="font-size:11.5px;color:#71717a;margin-top:10px;letter-spacing:0.04em;">' + cycleStartDateStr(c) + ' → ' + cycleEndDateStr(c) + '</div>' +
@@ -1696,7 +1712,7 @@ document.getElementById('dose-form').addEventListener('submit', async function(e
     if (p.reconstituted) {
         var totalUnits = (p.reconstituted.remainingUnits !== undefined)
             ? p.reconstituted.remainingUnits
-            : (isIU(p) ? p.mgPerVial : p.mgPerVial * 1000);
+            : vialCapacity(p);
         p.reconstituted.remainingUnits = Math.max(0, totalUnits - mcgAmount);
         var vialEmptied = (totalUnits - mcgAmount <= 0);
         if (vialEmptied) {
@@ -1784,7 +1800,7 @@ function ldDaysSinceDate(dateStr) {
     if (!dateStr) return Infinity;
     var d = new Date(dateStr + 'T00:00:00');
     var t = new Date(); t.setHours(0,0,0,0);
-    return Math.max(0, Math.floor((t - d) / 86400000));
+    return Math.max(0, Math.round((t - d) / 86400000)); // round: DST-safe
 }
 
 function ldGetPeptideLastUsedMap(peptideId) {
@@ -1846,7 +1862,7 @@ function ldGetCyclePos(peptideId) {
     if (!c || !c.plannedDuration) return null;
     var start = new Date(c.startDate + 'T00:00:00');
     var t = new Date(); t.setHours(0,0,0,0);
-    var diffDays = Math.max(0, Math.floor((t - start) / 86400000));
+    var diffDays = Math.max(0, Math.round((t - start) / 86400000)); // round: DST-safe
     var week = Math.min(c.plannedDuration, Math.floor(diffDays / 7) + 1);
     return week + ' / ' + c.plannedDuration;
 }
@@ -2248,6 +2264,45 @@ function showLoggedScreen(dose, p) {
     }, 1500);
 }
 
+// Fully reverse a just-logged dose from its log-time snapshot: remove the dose
+// row, restore the peptide's pre-log recon/vial state, and remove any cycle the
+// log auto-started. Shared by the logged-screen Undo and the dashboard "✓ Taken"
+// undo so the two paths can't drift apart again.
+async function revertLoggedDose(snap) {
+    appData.doses = (appData.doses || []).filter(function(d) { return d.id !== snap.doseId; });
+    try { await dbDelete('doses', snap.doseId); } catch(e) { /* swallow */ }
+
+    var p = (appData.peptides || []).find(function(x) { return x.id === snap.peptideId; });
+    if (p) {
+        p.reconstituted = snap.prevReconstituted
+            ? JSON.parse(JSON.stringify(snap.prevReconstituted))
+            : null;
+        p.vialsOnHand = snap.prevVialsOnHand;
+        try { await dbPut('peptides', p); } catch(e) { /* swallow */ }
+    }
+
+    if (snap.cycleStartedId) {
+        appData.cycles = (appData.cycles || []).filter(function(c) { return c.id !== snap.cycleStartedId; });
+        try { await dbDelete('cycles', snap.cycleStartedId); } catch(e) { /* swallow */ }
+    }
+}
+
+// Best-effort reversal of the vial depletion a dose applied when it was logged,
+// for removals that have no log-time snapshot. Only same-day doses are credited
+// back (an older dose may have come out of a previous vial), and only while a
+// vial is active — an emptied-and-discarded vial can't be reconstructed.
+async function restoreVialForDose(dose) {
+    if (!dose || dose.date !== localDateStr()) return;
+    var p = (appData.peptides || []).find(function(x) { return x.id === dose.peptideId; });
+    if (!p || !p.reconstituted || !p.mgPerVial) return;
+    var dep = doseToVialDepletion(dose.amount, dose.unit || 'mcg', p);
+    if (!dep) return;
+    var cap = vialCapacity(p);
+    var rem = (p.reconstituted.remainingUnits !== undefined) ? p.reconstituted.remainingUnits : cap;
+    p.reconstituted.remainingUnits = Math.min(cap, rem + dep);
+    try { await dbPut('peptides', p); } catch(e) { /* swallow */ }
+}
+
 async function undoLastLog() {
     var snap = logDoseState.lastSnapshot;
     if (!snap) {
@@ -2264,27 +2319,9 @@ async function undoLastLog() {
         logDoseState.autoDismissTimer = null;
     }
 
-    // 1. Delete dose row
-    appData.doses = (appData.doses || []).filter(function(d) { return d.id !== snap.doseId; });
-    try { await dbDelete('doses', snap.doseId); } catch(e) { /* swallow */ }
+    await revertLoggedDose(snap);
 
-    // 2. Restore peptide pre-state (recon + vials)
-    var p = (appData.peptides || []).find(function(x) { return x.id === snap.peptideId; });
-    if (p) {
-        p.reconstituted = snap.prevReconstituted
-            ? JSON.parse(JSON.stringify(snap.prevReconstituted))
-            : null;
-        p.vialsOnHand = snap.prevVialsOnHand;
-        try { await dbPut('peptides', p); } catch(e) { /* swallow */ }
-    }
-
-    // 3. If a cycle was newly auto-started, remove it
-    if (snap.cycleStartedId) {
-        appData.cycles = (appData.cycles || []).filter(function(c) { return c.id !== snap.cycleStartedId; });
-        try { await dbDelete('cycles', snap.cycleStartedId); } catch(e) { /* swallow */ }
-    }
-
-    // 4. Restore selection so the user can re-tap or pick a different site
+    // Restore selection so the user can re-tap or pick a different site
     logDoseState.selectedSite = snap.prevSelectedSite || null;
     logDoseState.lastSnapshot = null;
 
@@ -2443,7 +2480,7 @@ var historyVisibleDays = 14;
 function dateMinus(dateStr, days) {
     var d = new Date(dateStr + 'T00:00:00');
     d.setDate(d.getDate() - days);
-    return d.toISOString().slice(0, 10);
+    return localDateStr(d); // NOT toISOString(): that shifts a day east of UTC
 }
 
 function hexToRgb(hex) {
@@ -2605,12 +2642,16 @@ document.getElementById('history-search').addEventListener('input', function() {
 
 async function deleteDose(id) {
     if (!confirm('Delete this dose?')) return;
+    var dose = (appData.doses || []).find(function(d) { return d.id === id; });
     appData.doses = appData.doses.filter(function(d) { return d.id !== id; });
     try { await dbDelete('doses', id); } catch(err) { alert('Delete failed: ' + err.message); }
+    await restoreVialForDose(dose);
     renderHistory();
     renderTodaySchedule();
     renderDashCalendar();
     renderDashDayDetail(selectedDashDate || localDateStr());
+    renderSupply();
+    renderLogDosePlate();
 }
 
 function exportCSV() {
@@ -2626,13 +2667,20 @@ function exportCSV() {
     });
     if (!doses.length) { alert('No matching doses to export.'); return; }
     doses.forEach(function(d) {
-        rows.push([d.date, d.time||'', d.peptideName, d.amount, d.unit||'mcg', d.site||'', (d.notes||'').replace(/,/g,' ')]);
+        rows.push([d.date, d.time||'', d.peptideName, d.amount, d.unit||'mcg', d.site||'', d.notes||'']);
     });
     dlCSV(rows, 'pepbros-history');
 }
 
+// RFC-4180 quoting: commas in peptide names and newlines in notes must not
+// split cells/rows.
+function csvCell(v) {
+    var s = String(v === null || v === undefined ? '' : v);
+    return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+}
+
 function dlCSV(rows, name) {
-    var blob = new Blob([rows.map(function(r) { return r.join(','); }).join('\n')], { type:'text/csv' });
+    var blob = new Blob([rows.map(function(r) { return r.map(csvCell).join(','); }).join('\n')], { type:'text/csv' });
     var url  = URL.createObjectURL(blob);
     var a    = document.createElement('a');
     a.href = url; a.download = name + '-' + localDateStr() + '.csv';
@@ -2736,7 +2784,9 @@ function isScheduledOn(p, dateStr) {
     if (sched.mode === 'everyN' && sched.everyN) {
         var anchor = new Date(p.createdAt || sched.anchorDate || dateStr);
         anchor.setHours(0,0,0,0);
-        var diff = Math.floor((d - anchor) / 86400000);
+        // round, not floor: a DST transition makes the midnight-to-midnight
+        // span n×24h ± 1h, and floor would shift the schedule a day forever
+        var diff = Math.round((d - anchor) / 86400000);
         return diff >= 0 && diff % sched.everyN === 0;
     }
     return false;
@@ -2988,10 +3038,17 @@ async function quickLogDose(peptideId, scheduledTime, site, dateStr, overrideDos
         var depAmt    = doseToVialDepletion(dAmt, du, p);
         var remaining = (p.reconstituted.remainingUnits !== undefined)
             ? p.reconstituted.remainingUnits
-            : (isIU(p) ? p.mgPerVial : p.mgPerVial * 1000);
+            : vialCapacity(p);
         p.reconstituted.remainingUnits = Math.max(0, remaining - depAmt);
         if (remaining - depAmt <= 0) { p.reconstituted = null; p.vialsOnHand = Math.max(0, p.vialsOnHand - 1); }
-        try { await dbPut('peptides', p); } catch(e) {}
+        try { await dbPut('peptides', p); } catch(e) {
+            // Depletion didn't persist — roll back the in-memory change and stop
+            // rather than logging a dose that disagrees with the stored vial.
+            p.reconstituted = snapshot.prevReconstituted ? JSON.parse(JSON.stringify(snapshot.prevReconstituted)) : null;
+            p.vialsOnHand   = snapshot.prevVialsOnHand;
+            alert('Save failed: ' + e.message);
+            return;
+        }
     }
     var hasActive = (appData.cycles || []).some(function(c) { return c.peptideId === p.id && c.status === 'active'; });
     if (!hasActive && p.cycleDuration) {
@@ -3028,12 +3085,24 @@ async function quickLogDose(peptideId, scheduledTime, site, dateStr, overrideDos
 
 async function undoQuickLog(doseId) {
     if (!confirm('Remove this logged dose?')) return;
-    appData.doses = appData.doses.filter(function(d) { return d.id !== doseId; });
-    try { await dbDelete('doses', doseId); } catch(e) { alert('Failed: ' + e.message); return; }
+    var snap = logDoseState.lastSnapshot;
+    if (snap && snap.doseId === doseId) {
+        // This is the dose we just logged — reverse it exactly from the snapshot
+        await revertLoggedDose(snap);
+        logDoseState.lastSnapshot = null;
+    } else {
+        var dose = (appData.doses || []).find(function(d) { return d.id === doseId; });
+        appData.doses = appData.doses.filter(function(d) { return d.id !== doseId; });
+        try { await dbDelete('doses', doseId); } catch(e) { alert('Failed: ' + e.message); return; }
+        await restoreVialForDose(dose);
+    }
     renderTodaySchedule();
     renderDashCalendar();
     renderDashDayDetail(selectedDashDate || localDateStr());
     renderHistory();
+    renderSupply();
+    renderLogDosePlate();
+    checkLowStockNotification();
 }
 
 function logAdhocDose(dateStr) {
@@ -3293,8 +3362,11 @@ function openEditDoseModal(doseId) {
     document.getElementById('edit-dose-amount').value = dose.amount || '';
     document.getElementById('edit-dose-site').value   = dose.site  || '';
     document.getElementById('edit-dose-notes').value  = dose.notes || '';
+    // Label with the unit the dose was actually stored in — a "10 units" dose
+    // shown as "(mcg)" invites the user to retype the mcg value into a field
+    // that saves units.
     var p = (appData.peptides || []).find(function(x) { return x.id === dose.peptideId; });
-    var unit = p ? dispUnit(p) : (dose.unit || 'mcg');
+    var unit = dose.unit || (p ? dispUnit(p) : 'mcg');
     document.getElementById('edit-dose-amount-label').textContent = 'Dose (' + unit + ') *';
     document.getElementById('edit-dose-modal').classList.add('active');
 }
