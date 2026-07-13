@@ -2679,7 +2679,28 @@ function effectiveSchedule(p) {
     return { mode: 'random', inferred: true };
 }
 
+// True if the peptide is off-cycle in washout on the given date: a completed
+// cycle for this peptide whose washout window covers dateStr (from its end date
+// up to, but not including, washoutEndDate — matching washoutIsActive).
+function peptideInWashoutOn(p, dateStr) {
+    var cycles = appData.cycles || [];
+    // A deliberately restarted cycle overrides a lingering washout (the start-
+    // cycle flow warns but allows "Start this cycle anyway?").
+    var restarted = cycles.some(function(c) {
+        return c.peptideId === p.id && c.status === 'active' &&
+               (!c.startDate || c.startDate <= dateStr);
+    });
+    if (restarted) return false;
+    return cycles.some(function(c) {
+        return c.peptideId === p.id && c.status === 'completed' &&
+               c.washoutEndDate && dateStr < c.washoutEndDate &&
+               (!c.endDate || dateStr >= c.endDate);
+    });
+}
+
 function isScheduledOn(p, dateStr) {
+    // Off-cycle in washout → not on the schedule, don't list it.
+    if (peptideInWashoutOn(p, dateStr)) return false;
     var sched = effectiveSchedule(p);
     if (!sched || !sched.mode) return false;
     var d   = new Date(dateStr + 'T00:00:00');
