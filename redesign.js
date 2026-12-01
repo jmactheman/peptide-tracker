@@ -16,7 +16,8 @@ var RD_COMMON = ['BPC-157', 'TB-500', 'Tirzepatide', 'Retatrutide', 'GHK-Cu', 'C
 
 // off: items left out of this log · amt: today-only amounts · last: undo info
 var RD  = { off: {}, amt: {}, edit: null, pick: false, site: null, last: null, busy: false };
-var RDA = { name: '', units: 10, when: 0, freq: 'daily', days: { 1: true, 3: true, 5: true }, q: '', err: '' };
+var RDA = { editId: null, name: '', units: 10, when: 0, freq: 'daily', days: { 1: true, 3: true, 5: true }, q: '', err: '' };
+var RDL = { id: null, date: null, site: null };   // single-dose log sheet
 
 function rdEl(id) { return document.getElementById(id); }
 function rdNum(n) { return parseFloat((+n).toFixed(2)); }
@@ -99,6 +100,17 @@ function rdSyringeUnits(p, amt) {
     var stored = (p.displayUnit === 'mg' && p.unit === 'mg') ? amt * 1000 : amt;
     return (p.unit === 'mL') ? stored * 100 : stored / ri.unitsPerMl * 100;
 }
+// How amounts are shown and stepped: in syringe units whenever they can be
+// worked out (units peptides, or a mixed vial), else in the display unit.
+// `per` = display-unit amount per one shown step-unit.
+function rdShow(p) {
+    if (p.unit === 'units') return { per: 1, label: 'units', step: 1 };
+    var u1 = rdSyringeUnits(p, 1);
+    if (u1 != null && u1 > 0) return { per: 1 / u1, label: 'units', step: 1 };
+    return { per: 1, label: dispUnit(p), step: rdStep(p) };
+}
+function rdToShown(p, amt)  { return rdNum(amt / rdShow(p).per); }
+function rdFromShown(p, v)  { return parseFloat((v * rdShow(p).per).toFixed(4)); }
 function rdAmtLabel(p, amt) {
     var u = rdSyringeUnits(p, amt);
     if (u != null) return rdNum(u) + ' units';
@@ -178,11 +190,12 @@ function rdRenderToday() {
                     right = '<button type="button" class="rd-units" data-rd="editpep" data-id="' + p.id + '">Set dose</button>';
                 } else if (RD.edit === it.key) {
                     right = '<span class="rd-step"><button type="button" data-rd="step" data-s="-1" data-k="' + it.key + '" aria-label="Less">−</button>' +
-                            '<b>' + rdNum(amt) + ' ' + dispUnit(p) + '</b>' +
+                            '<b>' + rdToShown(p, amt) + ' ' + rdShow(p).label + '</b>' +
                             '<button type="button" data-rd="step" data-s="1" data-k="' + it.key + '" aria-label="More">+</button></span>';
                 } else {
-                    right = '<button type="button" class="rd-units' + (amt !== base ? ' rd-chg' : '') + '" data-rd="units" data-k="' + it.key + '">' +
-                            rdAmtLabel(p, amt) + (amt !== base ? ' · today' : '') + '</button>';
+                    var chg = Math.abs(amt - base) > 1e-6;
+                    right = '<button type="button" class="rd-units' + (chg ? ' rd-chg' : '') + '" data-rd="units" data-k="' + it.key + '">' +
+                            rdAmtLabel(p, amt) + (chg ? ' · today' : '') + '</button>';
                 }
                 return '<li><button type="button" class="rd-pick" data-rd="pick" data-k="' + it.key + '" aria-pressed="' + !RD.off[it.key] + '"><i>✓</i>' +
                        '<span>' + escapeHtml(p.name) + '</span></button>' + right + '</li>';
@@ -288,6 +301,7 @@ async function rdLog() {
             for (var i = 0; i < picked.length; i++) {
                 var it = picked[i], p = it.peptide, over = RD.amt[it.key];
                 if (!rdBaseAmt(p)) continue;
+                if (over != null && Math.abs(over - rdBaseAmt(p)) < 1e-6) over = null;
                 var snap = await quickLogDose(p.id, null, site, null, over != null ? over : null, over != null ? dispUnit(p) : null, { silent: true });
                 if (snap) snaps.push(snap);
             }
@@ -311,10 +325,46 @@ async function rdUndo() {
     rdRefresh();
 }
 
-// One-tap log from the calendar's day detail (today or a missed past day).
-async function rdLogOne(peptideId, dateStr) {
+// One-tap log (as-needed rows on Today).
+async function rdQuickOne(peptideId) {
+    await quickLogDose(peptideId, null, rdNextSite(), null, null, null, { silent: true });
+    rdRefresh();
+}
+
+// Single-dose sheet from the calendar's day detail: pick the amount and the
+// site BEFORE logging (today or a missed past day).
+function rdLogOne(peptideId, dateStr) {
+    var p = (appData.peptides || []).find(function (x) { return x.id === peptideId; });
+    if (!p) return;
     var isToday = !dateStr || dateStr === localDateStr();
-    await quickLogDose(peptideId, null, isToday ? rdNextSite() : null, isToday ? null : dateStr, null, null, { silent: true });
+    RDL = { id: p.id, date: isToday ? null : dateStr, site: isToday ? rdNextSite() : null };
+    rdEl('rd-log-title').textContent = p.name;
+    rdEl('rd-log-when').textContent = isToday ? 'Today'
+        : new Date(dateStr + 'T00:00:00').toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
+    rdEl('rd-log-amt').value = rdBaseAmt(p) ? rdToShown(p, rdBaseAmt(p)) : '';
+    rdEl('rd-log-unit').textContent = rdShow(p).label;
+    rdRenderLogSheet();
+    rdEl('rd-log-modal').classList.add('active');
+}
+function rdRenderLogSheet() {
+    rdEl('rd-log-sites').innerHTML = rdSites().map(function (a) {
+        return ['Left', 'Right'].map(function (sd) {
+            var v = a + ' - ' + sd;
+            return '<button type="button" data-rd="logsite" data-v="' + v + '" aria-pressed="' + (v === RDL.site) + '">' + a + ' · ' + sd + '</button>';
+        }).join('');
+    }).join('');
+    var err = rdEl('rd-log-err');
+    err.textContent = RDL.err || ''; err.style.display = RDL.err ? 'block' : 'none';
+}
+async function rdSaveLog() {
+    var p = (appData.peptides || []).find(function (x) { return x.id === RDL.id; });
+    if (!p) return;
+    var shown = parseFloat(rdEl('rd-log-amt').value);
+    if (!(shown > 0)) { RDL.err = 'Enter an amount.'; rdRenderLogSheet(); return; }
+    var amt = rdFromShown(p, shown), base = rdBaseAmt(p);
+    var same = base && Math.abs(amt - base) < 1e-6;
+    closeModal('rd-log-modal');
+    await quickLogDose(p.id, null, RDL.site, RDL.date, same ? null : amt, same ? null : dispUnit(p), { silent: true });
     rdRefresh();
 }
 
@@ -377,13 +427,37 @@ function rdRenderSites() {
 
 // ── ADD A PEPTIDE ────────────────────────────────────────────
 function rdOpenAdd() {
-    RDA = { name: '', units: 10, when: 0, freq: 'daily', days: { 1: true, 3: true, 5: true }, q: '', err: '' };
+    RDA = { editId: null, name: '', units: 10, when: 0, freq: 'daily', days: { 1: true, 3: true, 5: true }, q: '', err: '' };
     rdEl('rd-add-q').value = '';
     rdEl('rd-add-units').value = 10;
     rdRenderAdd();
     rdEl('rd-add-modal').classList.add('active');
 }
+// Same sheet, editing an existing peptide: usual amount, when, how often.
+function rdOpenEdit(id) {
+    var p = (appData.peptides || []).find(function (x) { return x.id === id; });
+    if (!p) return;
+    var s = effectiveSchedule(p) || {}, days = {};
+    (s.days || []).forEach(function (d) { days[d] = true; });
+    var slot = rdPeptideSlot(p), when = 3;
+    RD_SLOTS.forEach(function (x, i) { if (x.key === slot) when = i; });
+    RDA = {
+        editId: id, name: p.name, when: when, q: '', err: '', days: days,
+        freq: s.mode === 'random' ? 'asneeded' : s.mode === 'everyN' ? 'everyn'
+            : s.mode === 'specificDays' ? ((s.days || []).slice().sort().join() === '1,2,3,4,5' ? 'weekdays' : 'pick') : 'daily'
+    };
+    rdEl('rd-add-units').value = rdBaseAmt(p) ? rdToShown(p, rdBaseAmt(p)) : '';
+    rdRenderAdd();
+    rdEl('rd-add-modal').classList.add('active');
+}
 function rdRenderAdd() {
+    var ep = RDA.editId ? (appData.peptides || []).find(function (x) { return x.id === RDA.editId; }) : null;
+    rdEl('rd-add-title').textContent = ep ? ep.name : 'Add a peptide';
+    rdEl('rd-add-nameq').style.display = ep ? 'none' : '';
+    rdEl('rd-add-more').style.display = ep ? '' : 'none';
+    rdEl('rd-add-unitlabel').textContent = ep ? rdShow(ep).label : 'units';
+    rdEl('rd-add-amtq').textContent = ep ? 'Your usual amount' : 'How much do you draw?';
+    rdEl('rd-add-tiny').style.display = ep ? 'none' : '';
     var q = RDA.q.trim(), ql = q.toLowerCase();
     var list = ql
         ? PEPTIDE_NAMES.filter(function (n) { return n.toLowerCase().indexOf(ql) > -1; }).slice(0, 8)
@@ -394,10 +468,13 @@ function rdRenderAdd() {
         return '<button type="button" data-rd="addname" data-n="' + escapeHtml(n) + '" aria-pressed="' + (RDA.name === n) + '">' + escapeHtml(n) + '</button>';
     }).join('') + (q && !exact ? '<button type="button" data-rd="addname" data-n="' + escapeHtml(q) + '" aria-pressed="' + (RDA.name === q) + '">Use “' + escapeHtml(q) + '”</button>' : '');
     rdEl('rd-add-rest').style.display = RDA.name ? 'flex' : 'none';
-    rdEl('rd-add-when').innerHTML = RD_SLOTS.slice(0, 3).map(function (s, i) {
+    rdEl('rd-add-when').innerHTML = RD_SLOTS.slice(0, ep ? 4 : 3).map(function (s, i) {
         return '<button type="button" data-rd="addwhen" data-w="' + i + '" aria-pressed="' + (RDA.when === i) + '">' + s.short + '</button>';
     }).join('');
-    rdEl('rd-add-freq').innerHTML = [['daily', 'Every day'], ['weekdays', 'Weekdays'], ['pick', 'Pick days']].map(function (f) {
+    var freqs = [['daily', 'Every day'], ['weekdays', 'Weekdays'], ['pick', 'Pick days']];
+    if (ep) freqs.push(['asneeded', 'As needed']);
+    if (ep && (effectiveSchedule(ep) || {}).mode === 'everyN') freqs.push(['everyn', 'Every ' + ((ep.schedule || {}).everyN || 2) + ' days']);
+    rdEl('rd-add-freq').innerHTML = freqs.map(function (f) {
         return '<button type="button" data-rd="addfreq" data-f="' + f[0] + '" aria-pressed="' + (RDA.freq === f[0]) + '">' + f[1] + '</button>';
     }).join('');
     var days = rdEl('rd-add-days');
@@ -405,11 +482,40 @@ function rdRenderAdd() {
     days.innerHTML = RD_DOW.map(function (d, i) {
         return '<button type="button" data-rd="addday" data-d="' + i + '" aria-pressed="' + !!RDA.days[i] + '" aria-label="' + d + '">' + d.charAt(0) + '</button>';
     }).join('');
-    rdEl('rd-add-save').textContent = 'Add to ' + RD_SLOTS[RDA.when].short.toLowerCase() + ' stack';
+    rdEl('rd-add-save').textContent = ep ? 'Save' : 'Add to ' + RD_SLOTS[RDA.when].short.toLowerCase() + ' stack';
     var err = rdEl('rd-add-err');
     err.textContent = RDA.err; err.style.display = RDA.err ? 'block' : 'none';
 }
+async function rdSaveEdit() {
+    var p = (appData.peptides || []).find(function (x) { return x.id === RDA.editId; });
+    if (!p) return;
+    var shown = parseFloat(rdEl('rd-add-units').value);
+    var days = RDA.freq === 'weekdays' ? [1, 2, 3, 4, 5]
+             : RDA.freq === 'pick' ? Object.keys(RDA.days).filter(function (k) { return RDA.days[k]; }).map(Number).sort()
+             : [];
+    RDA.err = !(shown > 0) ? 'Enter your usual amount.'
+            : (RDA.freq === 'pick' && !days.length) ? 'Pick at least one day.' : '';
+    if (RDA.err) { rdRenderAdd(); return; }
+    var prev = JSON.stringify(p);
+    p.dailyDose = toMcg(rdFromShown(p, shown), p);
+    var sc = Object.assign({}, effectiveSchedule(p) || {});
+    delete sc.inferred;
+    if (RDA.freq === 'daily') { sc.mode = 'daily'; sc.days = []; p.dosesPerWeek = 7; }
+    else if (RDA.freq === 'weekdays' || RDA.freq === 'pick') { sc.mode = 'specificDays'; sc.days = days; p.dosesPerWeek = days.length; }
+    else if (RDA.freq === 'asneeded') { sc.mode = 'random'; sc.days = []; }
+    // 'everyn' keeps the existing every-N schedule untouched
+    if (rdPeptideSlot(p) !== RD_SLOTS[RDA.when].key) { var t = RD_SLOTS[RDA.when].time; sc.times = [t]; sc.time = t; }
+    p.schedule = sc;
+    try { await dbPut('peptides', p); }
+    catch (e) { Object.assign(p, JSON.parse(prev)); RDA.err = 'Could not save: ' + e.message; rdRenderAdd(); return; }
+    closeModal('rd-add-modal');
+    RD.amt = {}; RD.edit = null;
+    renderSupply();
+    updateDoseDropdown();
+    renderDashboard();
+}
 async function rdSaveAdd() {
+    if (RDA.editId) return rdSaveEdit();
     var name = RDA.name.trim();
     var units = parseFloat(rdEl('rd-add-units').value);
     var days = RDA.freq === 'weekdays' ? [1, 2, 3, 4, 5]
@@ -443,15 +549,23 @@ async function rdSaveAdd() {
 var RD_ACTIONS = {
     add: function () { rdOpenAdd(); },
     log: function () { rdLog(); },
-    logone: function (b) { rdLogOne(b.dataset.id, null); },
+    logone: function (b) { rdQuickOne(b.dataset.id); },
+    logsite: function (b) { RDL.site = (RDL.site === b.dataset.v) ? null : b.dataset.v; rdRenderLogSheet(); },
+    logstep: function (b) {
+        var p = (appData.peptides || []).find(function (x) { return x.id === RDL.id; });
+        var i = rdEl('rd-log-amt'), st = p ? rdShow(p).step : 1, v = parseFloat(i.value) || 0;
+        i.value = rdNum(Math.max(st, v + (+b.dataset.s) * st));
+    },
+    logsave: function () { rdSaveLog(); },
+    addmore: function () { var id = RDA.editId; closeModal('rd-add-modal'); if (id) openEdit(id); },
     undo: function () { rdUndo(); },
     pick: function (b) { RD.off[b.dataset.k] = !RD.off[b.dataset.k]; rdRenderToday(); },
     units: function (b) { RD.edit = b.dataset.k; rdRenderToday(); },
     step: function (b) {
         var k = b.dataset.k, p = (appData.peptides || []).find(function (x) { return x.id === k.split('|')[0]; });
         if (!p) return;
-        var st = rdStep(p), cur = RD.amt[k] == null ? rdBaseAmt(p) : RD.amt[k];
-        RD.amt[k] = rdNum(Math.max(st, cur + (+b.dataset.s) * st));
+        var sh = rdShow(p), cur = RD.amt[k] == null ? rdBaseAmt(p) : RD.amt[k];
+        RD.amt[k] = rdFromShown(p, Math.max(sh.step, rdToShown(p, cur) + (+b.dataset.s) * sh.step));
         rdRenderToday();
     },
     site: function () {
@@ -462,7 +576,7 @@ var RD_ACTIONS = {
     setsite: function (b) { RD.site = b.dataset.v; RD.pick = false; rdRenderToday(); },
     catchsame: function () { rdCatchSame(); },
     catchskip: function () { localStorage.setItem('pb_catch', rdDateMinus(localDateStr(), 1)); rdRenderToday(); },
-    editpep: function (b) { openEdit(b.dataset.id); },
+    editpep: function (b) { rdOpenEdit(b.dataset.id); },
     pause: async function (b) {
         var p = (appData.peptides || []).find(function (x) { return x.id === b.dataset.id; });
         if (!p) return;
@@ -487,8 +601,9 @@ var RD_ACTIONS = {
     addfreq: function (b) { RDA.freq = b.dataset.f; RDA.err = ''; rdRenderAdd(); },
     addday: function (b) { RDA.days[b.dataset.d] = !RDA.days[b.dataset.d]; RDA.err = ''; rdRenderAdd(); },
     addstep: function (b) {
-        var i = rdEl('rd-add-units'), v = parseFloat(i.value) || 0;
-        i.value = rdNum(Math.max(1, v + (+b.dataset.s)));
+        var ep = RDA.editId ? (appData.peptides || []).find(function (x) { return x.id === RDA.editId; }) : null;
+        var i = rdEl('rd-add-units'), st = ep ? rdShow(ep).step : 1, v = parseFloat(i.value) || 0;
+        i.value = rdNum(Math.max(st, v + (+b.dataset.s) * st));
     },
     addsave: function () { rdSaveAdd(); }
 };

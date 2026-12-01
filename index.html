@@ -12,8 +12,8 @@
     <title>PepBros Tracker</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="styles.css?v=37">
-    <link rel="stylesheet" href="redesign.css?v=37">
+    <link rel="stylesheet" href="styles.css?v=38">
+    <link rel="stylesheet" href="redesign.css?v=38">
 </head>
 <body>
 
@@ -418,23 +418,40 @@
 <!-- ── ADD A PEPTIDE (redesign) ───────────────────────────── -->
 <div class="modal-overlay" id="rd-add-modal">
     <div class="modal rd-sheet">
-        <div class="rd-head"><h2>Add a peptide</h2><button class="rd-undo" type="button" onclick="closeModal('rd-add-modal')">Cancel</button></div>
-        <div class="rd-q"><span>Which one?</span>
+        <div class="rd-head"><h2 id="rd-add-title">Add a peptide</h2><button class="rd-undo" type="button" onclick="closeModal('rd-add-modal')">Cancel</button></div>
+        <div class="rd-q" id="rd-add-nameq"><span>Which one?</span>
             <input class="rd-field" id="rd-add-q" type="text" placeholder="Search or type a name" autocomplete="off" aria-label="Peptide name">
             <div class="rd-opts" id="rd-add-names"></div>
         </div>
         <div id="rd-add-rest" class="rd-rest" style="display:none">
-            <div class="rd-q"><span>How much do you draw?</span>
+            <div class="rd-q"><span id="rd-add-amtq">How much do you draw?</span>
                 <div class="rd-bigstep"><button type="button" data-rd="addstep" data-s="-1" aria-label="Less">−</button>
-                    <label><input id="rd-add-units" type="number" inputmode="decimal" min="0" step="any" value="10" aria-label="Units"><small>units</small></label>
+                    <label><input id="rd-add-units" type="number" inputmode="decimal" min="0" step="any" value="10" aria-label="Amount"><small id="rd-add-unitlabel">units</small></label>
                     <button type="button" data-rd="addstep" data-s="1" aria-label="More">+</button></div>
-                <div class="rd-tiny">The number on your syringe. Nothing else needed.</div>
+                <div class="rd-tiny" id="rd-add-tiny">The number on your syringe. Nothing else needed.</div>
             </div>
             <div class="rd-q"><span>When?</span><div class="rd-opts" id="rd-add-when"></div></div>
             <div class="rd-q"><span>How often?</span><div class="rd-opts" id="rd-add-freq"></div><div class="rd-opts rd-days" id="rd-add-days"></div></div>
             <div class="rd-err" id="rd-add-err" role="alert"></div>
             <button class="rd-log" type="button" id="rd-add-save" data-rd="addsave">Add</button>
+            <button class="rd-link" type="button" id="rd-add-more" data-rd="addmore" style="display:none">More options (vial, cycle, colour)</button>
         </div>
+    </div>
+</div>
+
+<!-- ── LOG ONE DOSE (redesign) ────────────────────────────── -->
+<div class="modal-overlay" id="rd-log-modal">
+    <div class="modal rd-sheet">
+        <div class="rd-head"><h2 id="rd-log-title"></h2><button class="rd-undo" type="button" onclick="closeModal('rd-log-modal')">Cancel</button></div>
+        <div class="rd-tiny" id="rd-log-when"></div>
+        <div class="rd-q"><span>How much?</span>
+            <div class="rd-bigstep"><button type="button" data-rd="logstep" data-s="-1" aria-label="Less">−</button>
+                <label><input id="rd-log-amt" type="number" inputmode="decimal" min="0" step="any" aria-label="Amount"><small id="rd-log-unit">units</small></label>
+                <button type="button" data-rd="logstep" data-s="1" aria-label="More">+</button></div>
+        </div>
+        <div class="rd-q"><span>Where?</span><div class="rd-opts" id="rd-log-sites"></div></div>
+        <div class="rd-err" id="rd-log-err" role="alert"></div>
+        <button class="rd-log" type="button" data-rd="logsave">Log dose</button>
     </div>
 </div>
 
@@ -750,13 +767,13 @@
     </div>
 </div>
 
-<script src="data.js?v=37"></script>
-<script src="db.js?v=37"></script>
-<script src="redesign.js?v=37"></script>
-<script src="app.js?v=37"></script>
+<script src="data.js?v=38"></script>
+<script src="db.js?v=38"></script>
+<script src="redesign.js?v=38"></script>
+<script src="app.js?v=38"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="auth.js?v=37"></script>
-<script src="sync.js?v=37"></script>
+<script src="auth.js?v=38"></script>
+<script src="sync.js?v=38"></script>
 <script>
 if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('/peptide-tracker/sw.js').catch(function() {});
