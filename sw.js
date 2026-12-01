@@ -1,6 +1,6 @@
 'use strict';
 
-var CACHE = 'pepbros-v51';
+var CACHE = 'pepbros-v52';
 var ASSETS = [
     '/peptide-tracker/',
     '/peptide-tracker/index.html',
@@ -8,6 +8,9 @@ var ASSETS = [
     '/peptide-tracker/data.js',
     '/peptide-tracker/db.js',
     '/peptide-tracker/app.js',
+    '/peptide-tracker/redesign.js',
+    '/peptide-tracker/redesign.css',
+    '/peptide-tracker/art/vial.jpg',
     '/peptide-tracker/auth.js',
     '/peptide-tracker/sync.js',
     '/peptide-tracker/manifest.json',

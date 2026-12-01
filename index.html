@@ -10,18 +10,21 @@
     <link rel="apple-touch-icon" sizes="1024x1024" href="icon.png">
     <link rel="manifest" href="manifest.json">
     <title>PepBros Tracker</title>
-    <link rel="stylesheet" href="styles.css?v=36">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="styles.css?v=37">
+    <link rel="stylesheet" href="redesign.css?v=37">
 </head>
 <body>
 
 <div class="page-wrap">
     <header>
         <div class="header-row">
-            <button class="icon-btn" onclick="switchTab('settings')" title="Settings">⚙️</button>
             <div class="header-title">
-                <img src="logo.png" alt="PepBros" class="header-logo">
-                <span class="header-subtitle">Peptide Tracker</span>
+                <span class="rd-brand">Pep<b>Bros</b></span>
+                <span class="rd-date" id="rd-date"></span>
             </div>
+            <button class="icon-btn" onclick="switchTab('settings')" title="Settings" aria-label="Settings">⚙️</button>
             <div class="notif-btn-wrap">
                 <button class="icon-btn" onclick="showNotifications()" title="Notifications">🔔</button>
                 <span class="notif-dot" id="notif-dot"></span>
@@ -34,12 +37,12 @@
 
     <!-- Desktop top tabs (hidden on mobile) -->
     <div class="tabs" id="desktop-tabs">
-        <button class="tab-btn" data-tab="supply">📦 Supply</button>
-        <button class="tab-btn" data-tab="tracking">💉 Log Dose</button>
-        <button class="tab-btn" data-tab="history">📜 History</button>
-        <button class="tab-btn active" data-tab="dashboard">📊 Dashboard</button>
-        <button class="tab-btn" data-tab="cycles">🔄 Cycles</button>
-        <button class="tab-btn" data-tab="settings">⚙️ Settings</button>
+        <button class="tab-btn active" data-tab="dashboard">Today</button>
+        <button class="tab-btn" data-tab="stack">Stack</button>
+        <button class="tab-btn" data-tab="cycles">Cycles</button>
+        <button class="tab-btn" data-tab="supply" style="display:none">Supply</button>
+        <button class="tab-btn" data-tab="history">History</button>
+        <button class="tab-btn" data-tab="settings">Settings</button>
     </div>
 
 
@@ -297,22 +300,12 @@
 
     <!-- ── DASHBOARD ──────────────────────────────────────── -->
     <div id="dashboard" class="tab-content active">
-        <!-- Greeting -->
-        <div class="dash-greeting">
-            <div class="dash-hello" id="dash-greeting-text">Good morning ☀️</div>
-        </div>
-
-        <!-- Today's Doses -->
-        <div class="card">
-            <div class="dash-today-header">
-                <h2>Today's Doses</h2>
-                <span class="dash-today-date" id="dash-today-date"></span>
-            </div>
-            <div id="dash-today-list"></div>
-            <div class="dash-adhoc-row">
-                <button class="btn-ghost btn-small" onclick="logAdhocDose(null)">+ Log a dose</button>
-            </div>
-        </div>
+        <!-- Stack check-in -->
+        <div class="rd-hero" id="rd-hero"></div>
+        <div class="rd-rows" id="rd-done"></div>
+        <div class="rd-rows" id="rd-opt"></div>
+        <div class="rd-rows" id="rd-catch"></div>
+        <button class="rd-link" type="button" onclick="logAdhocDose(null)">+ Log something else</button>
 
         <!-- Calendar -->
         <div class="card">
@@ -337,6 +330,17 @@
         </div>
     </div>
 
+    <!-- ── STACK ──────────────────────────────────────────── -->
+    <div id="stack" class="tab-content">
+        <div class="rd-head"><h2>Your stack</h2><button class="rd-ghost" type="button" data-rd="add">+ Add peptide</button></div>
+        <div class="rd-rows" id="rd-stack-groups"></div>
+        <div class="rd-sect">Extras</div>
+        <div class="rd-rows">
+            <div class="rd-row"><div class="rd-row-main"><div class="rd-row-name">Track vials and stock</div><div class="rd-row-sub" id="rd-track-note"></div></div>
+            <button type="button" class="rd-sw" id="rd-track" data-rd="track" aria-pressed="false" aria-label="Track vials and stock"></button></div>
+        </div>
+    </div>
+
     <!-- ── CYCLES ─────────────────────────────────────────── -->
     <div id="cycles" class="tab-content">
         <div id="cycles-feed"></div>
@@ -351,6 +355,12 @@
             <div class="settings-section">
                 <h3>Account &amp; Sync</h3>
                 <div id="account-box"><p class="auth-sub">Loading…</p></div>
+            </div>
+
+            <div class="settings-section">
+                <h3>Injection sites</h3>
+                <p style="color:var(--text-secondary);font-size:0.88rem;margin-bottom:14px;">Only the sites you switch on appear when you log. The app alternates left and right for you.</p>
+                <div class="rd-rows" id="rd-sites-list"></div>
             </div>
 
             <div class="settings-section">
@@ -398,34 +408,35 @@
 
 <!-- ── MOBILE BOTTOM NAV ──────────────────────────────────── -->
 <nav class="bottom-nav" id="bottom-nav">
-    <button class="bnav-btn" data-tab="supply">
-        <span class="bnav-icon">📦</span>
-        <span class="bnav-label">Supply</span>
-    </button>
-    <button class="bnav-btn" data-tab="tracking">
-        <span class="bnav-icon">💉</span>
-        <span class="bnav-label">Log</span>
-    </button>
-    <button class="bnav-btn bnav-center active" data-tab="dashboard">
-        <span class="bnav-icon">
-            <svg width="22" height="22" viewBox="0 0 22 22" fill="currentColor" style="display:block;">
-                <rect x="1" y="1" width="9" height="9" rx="2"/>
-                <rect x="12" y="1" width="9" height="9" rx="2"/>
-                <rect x="1" y="12" width="9" height="9" rx="2"/>
-                <rect x="12" y="12" width="9" height="9" rx="2"/>
-            </svg>
-        </span>
-        <span class="bnav-label">Home</span>
-    </button>
-    <button class="bnav-btn" data-tab="cycles">
-        <span class="bnav-icon">🔄</span>
-        <span class="bnav-label">Cycles</span>
-    </button>
-    <button class="bnav-btn" data-tab="history">
-        <span class="bnav-icon">📜</span>
-        <span class="bnav-label">History</span>
-    </button>
+    <button class="bnav-btn active" data-tab="dashboard"><span class="bnav-label">Today</span></button>
+    <button class="bnav-btn" data-tab="stack"><span class="bnav-label">Stack</span></button>
+    <button class="bnav-btn" data-tab="cycles"><span class="bnav-label">Cycles</span></button>
+    <button class="bnav-btn" data-tab="supply" style="display:none"><span class="bnav-label">Supply</span></button>
+    <button class="bnav-btn" data-tab="history"><span class="bnav-label">History</span></button>
 </nav>
+
+<!-- ── ADD A PEPTIDE (redesign) ───────────────────────────── -->
+<div class="modal-overlay" id="rd-add-modal">
+    <div class="modal rd-sheet">
+        <div class="rd-head"><h2>Add a peptide</h2><button class="rd-undo" type="button" onclick="closeModal('rd-add-modal')">Cancel</button></div>
+        <div class="rd-q"><span>Which one?</span>
+            <input class="rd-field" id="rd-add-q" type="text" placeholder="Search or type a name" autocomplete="off" aria-label="Peptide name">
+            <div class="rd-opts" id="rd-add-names"></div>
+        </div>
+        <div id="rd-add-rest" class="rd-rest" style="display:none">
+            <div class="rd-q"><span>How much do you draw?</span>
+                <div class="rd-bigstep"><button type="button" data-rd="addstep" data-s="-1" aria-label="Less">−</button>
+                    <label><input id="rd-add-units" type="number" inputmode="decimal" min="0" step="any" value="10" aria-label="Units"><small>units</small></label>
+                    <button type="button" data-rd="addstep" data-s="1" aria-label="More">+</button></div>
+                <div class="rd-tiny">The number on your syringe. Nothing else needed.</div>
+            </div>
+            <div class="rd-q"><span>When?</span><div class="rd-opts" id="rd-add-when"></div></div>
+            <div class="rd-q"><span>How often?</span><div class="rd-opts" id="rd-add-freq"></div><div class="rd-opts rd-days" id="rd-add-days"></div></div>
+            <div class="rd-err" id="rd-add-err" role="alert"></div>
+            <button class="rd-log" type="button" id="rd-add-save" data-rd="addsave">Add</button>
+        </div>
+    </div>
+</div>
 
 <!-- ── MODALS ─────────────────────────────────────────────── -->
 <div class="modal-overlay" id="notif-modal">
@@ -739,12 +750,13 @@
     </div>
 </div>
 
-<script src="data.js?v=36"></script>
-<script src="db.js?v=36"></script>
-<script src="app.js?v=36"></script>
+<script src="data.js?v=37"></script>
+<script src="db.js?v=37"></script>
+<script src="redesign.js?v=37"></script>
+<script src="app.js?v=37"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="auth.js?v=36"></script>
-<script src="sync.js?v=36"></script>
+<script src="auth.js?v=37"></script>
+<script src="sync.js?v=37"></script>
 <script>
 if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('/peptide-tracker/sw.js').catch(function() {});

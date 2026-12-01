@@ -15,6 +15,9 @@ multi-user cloud sync. **Vanilla JS, no framework, no build step.**
 - `sync.js` — cloud sync (pull→merge→push, LWW, tombstones, account-switch guard, cloud delete).
 - `data.js` — static peptide catalog / presets.
 - `styles.css` — all styles (CSS custom props for theming; `data-theme` dark/light).
+- `redesign.js` — Today stack card, Stack tab, add-peptide sheet, injection-site and supply-tracking settings (`rd*` functions; loaded *before* `app.js`).
+- `redesign.css` — new look (tokens, fonts, header, nav) and `rd-*` components; loaded after `styles.css`.
+- `art/vial.jpg` — Today hero art. `redesign/` — design mockups, not part of the app.
 - `sw.js` — service worker (network-first, precaches assets).
 - `manifest.json` — PWA manifest.
 - `PeptideTracker.html` — legacy/standalone; **not** the shipped app. Ignore.
@@ -33,8 +36,8 @@ multi-user cloud sync. **Vanilla JS, no framework, no build step.**
        times out). Override `window.alert`/`window.confirm` before calling code
        that uses them.
 4. **Bump versions** (cache-busting — required or users get stale code):
-   - In `index.html`, bump every `?v=N` (all `<script>`/`<link>`). Currently **v36**.
-   - In `sw.js`, bump `CACHE = 'pepbros-vN'`. Currently **pepbros-v51**.
+   - In `index.html`, bump every `?v=N` (all `<script>`/`<link>`). Currently **v37**.
+   - In `sw.js`, bump `CACHE = 'pepbros-vN'`. Currently **pepbros-v52**.
    - If you add a new asset, also add it to the `ASSETS` array in `sw.js`.
 5. Commit with a descriptive message + trailer, then push:
    ```

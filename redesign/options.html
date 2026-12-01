@@ -1,0 +1,910 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PepBros Redesign Options</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: one column of phone-width mockups on a phone, three side by side on desktop.
+   Single dark theme by choice: these are mockups of a dark app. */
+:root {
+  color-scheme: dark;
+  --ink: #0c0c0d;
+  --surface: #17171a;
+  --raise: #222226;
+  --line: #2e2e33;
+  --text: #f4f2f0;
+  --mute: #96939a;
+  --red: #dc2626;
+  --red-deep: #8f1414;
+  --ok: #34c77b;
+  --warn: #f0a53a;
+  --phone: #101012;
+  --navbg: #0e0e10;
+  --display: "Barlow Condensed", "Arial Narrow", Impact, sans-serif;
+  --body: "Figtree", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+:root[data-look="light"] {
+  color-scheme: light;
+  --ink: #efece8; --surface: #ffffff; --raise: #f0edea; --line: #e2ddd7;
+  --text: #1b1716; --mute: #7a726d; --ok: #1f9d5b; --warn: #c27a10;
+  --phone: #f8f6f3; --navbg: #ffffff;
+}
+* { box-sizing: border-box; margin: 0; }
+html { background: var(--ink); }
+body {
+  background: var(--ink); color: var(--text);
+  font: 400 15px/1.45 var(--body);
+  padding: 28px 16px 56px;
+  -webkit-font-smoothing: antialiased;
+}
+button { font: inherit; color: inherit; border: 0; cursor: pointer; }
+button:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.num { font-family: var(--display); font-variant-numeric: tabular-nums; }
+
+.page { max-width: 1180px; margin: 0 auto; display: flex; flex-direction: column; gap: 36px; }
+.intro { display: flex; flex-direction: column; gap: 8px; max-width: 60ch; }
+.eyebrow { font: 600 12px/1 var(--body); letter-spacing: .14em; text-transform: uppercase; color: var(--red); }
+h1 { font: 700 40px/1 var(--display); text-transform: uppercase; letter-spacing: .01em; text-wrap: balance; }
+.intro p { color: var(--mute); }
+
+.options { display: grid; grid-template-columns: 1fr; gap: 44px; }
+@media (min-width: 760px) { .options { grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 32px 28px; align-items: start; } }
+
+.opt { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.opt-head { display: flex; gap: 12px; align-items: center; }
+.letter {
+  flex: none; width: 40px; height: 40px; border-radius: 10px; background: var(--red);
+  display: grid; place-items: center; font: 700 26px/1 var(--display);
+}
+.opt-head h2 { font: 700 24px/1.05 var(--display); text-transform: uppercase; letter-spacing: .02em; }
+.opt-head p { color: var(--mute); font-size: 13.5px; }
+
+/* Phone mock */
+.phone {
+  width: 100%; max-width: 390px; margin: 0 auto;
+  background: var(--phone); border: 1px solid var(--line); border-radius: 30px;
+  padding: 16px 14px 0; display: flex; flex-direction: column; gap: 12px; overflow: hidden;
+}
+.appbar { display: flex; justify-content: space-between; align-items: baseline; padding: 2px 4px; }
+.brand { font: 700 20px/1 var(--display); letter-spacing: .04em; text-transform: uppercase; }
+.brand b { color: var(--red); font-weight: 700; }
+.date { color: var(--mute); font-size: 12.5px; }
+.sect { font: 600 11px/1 var(--body); letter-spacing: .12em; text-transform: uppercase; color: var(--mute); padding: 4px 4px 0; }
+
+.rows { display: flex; flex-direction: column; gap: 8px; }
+.row {
+  display: flex; align-items: center; gap: 12px; min-height: 58px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px;
+}
+.dot { flex: none; width: 10px; height: 10px; border-radius: 50%; }
+.row-main { flex: 1; min-width: 0; }
+.row-name { font-weight: 600; }
+.row-sub { color: var(--mute); font-size: 12.5px; }
+.row-time { color: var(--mute); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.row.done .row-name { color: var(--mute); text-decoration: line-through; }
+
+.nav {
+  display: grid; grid-template-columns: repeat(4, 1fr); margin: 4px -14px 0;
+  border-top: 1px solid var(--line); background: var(--navbg); padding: 10px 6px 14px;
+}
+.nav span { text-align: center; font-size: 11px; color: var(--mute); display: flex; flex-direction: column; align-items: center; gap: 5px; }
+.nav i { width: 22px; height: 3px; border-radius: 2px; background: transparent; }
+.nav .on { color: var(--text); font-weight: 600; }
+.nav .on i { background: var(--red); }
+
+/* A: Next up */
+.heroA {
+  border-radius: 22px; padding: 18px 18px 16px;
+  background: linear-gradient(90deg, rgba(14,3,3,.9) 0%, rgba(14,3,3,.6) 52%, rgba(14,3,3,.08) 100%), #1a0505 url(art/vial.jpg) right center / cover no-repeat;
+  border: 1px solid #4a1414; min-height: 300px; justify-content: flex-end;
+  display: flex; flex-direction: column; gap: 12px;
+}
+.heroA > :not(.segs) { max-width: 62%; }
+.heroA.clear > * { max-width: none; }
+.heroA:not(.clear), .heroB, .heroC .cyc-top { color: #f4f2f0; }
+.heroB .streak span, .heroB .week span, .heroB .ring .mid span, .heroC .cyc-top span { color: #b9b4b8; }
+.heroA .k { font: 600 11.5px/1 var(--body); letter-spacing: .13em; text-transform: uppercase; opacity: .85; }
+.heroA .name { font: 600 22px/1 var(--display); text-transform: uppercase; letter-spacing: .03em; }
+.heroA .dose { font: 700 68px/.86 var(--display); letter-spacing: -.01em; }
+.heroA .dose small { font-size: 26px; font-weight: 600; margin-left: 4px; }
+.heroA .meta { display: flex; flex-wrap: wrap; gap: 6px; }
+.heroA .chip { background: rgba(0,0,0,.24); border-radius: 999px; padding: 5px 11px; font-size: 12.5px; font-weight: 500; }
+.take {
+  background: var(--red); color: #fff; font-weight: 700; font-size: 16px;
+  border-radius: 14px; padding: 14px; min-height: 50px;
+}
+.take:active { transform: scale(.985); }
+.segs { display: flex; gap: 5px; }
+.segs i { flex: 1; height: 5px; border-radius: 3px; background: rgba(255,255,255,.25); }
+.segs i.f { background: var(--text); }
+.heroA .count { font-size: 12.5px; opacity: .9; }
+.heroA.clear { background: var(--surface); border: 1px solid var(--line); }
+
+/* D: Stack check-in */
+.heroD { min-height: 0; justify-content: flex-start; }
+.heroD > :not(.segs) { max-width: none; }
+.heroD .stack { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 6px; max-width: 66%; }
+.heroD .stack li { display: flex; justify-content: space-between; gap: 10px; font-size: 14px; font-weight: 500; }
+.heroD .stack li span { opacity: .8; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pick { background: transparent; display: flex; align-items: center; gap: 9px; text-align: left; font-weight: 500; min-height: 34px; padding: 0; }
+.pick i { flex: none; width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid rgba(255,255,255,.6); display: grid; place-items: center; font-style: normal; font-size: 12px; font-weight: 700; color: transparent; }
+.pick[aria-pressed="true"] i { background: #f4f2f0; border-color: #f4f2f0; color: #170404; }
+.pick[aria-pressed="false"] { opacity: .5; text-decoration: line-through; }
+.heroD .stack li { align-items: center; }
+.heroD .hint { font-size: 12px; opacity: .75; }
+.heroD .stack { max-width: none; }
+.heroD .stack li span.step { opacity: 1; }
+.units { background: rgba(0,0,0,.4); border: 1px solid rgba(255,255,255,.24); border-radius: 999px; padding: 5px 11px; font-size: 13px; font-weight: 600; min-height: 32px; white-space: nowrap; font-variant-numeric: tabular-nums; color: #f4f2f0; }
+.units.chg { border-color: #f4f2f0; }
+.step { display: flex; align-items: center; gap: 6px; }
+.step button { width: 34px; height: 34px; border-radius: 50%; background: #f4f2f0; color: #170404; font-weight: 700; font-size: 18px; line-height: 1; }
+.step b { min-width: 62px; text-align: center; font-size: 13.5px; }
+.sgrid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
+.sgrid[hidden] { display: none; }
+.sgrid button { background: rgba(0,0,0,.42); border: 1px solid rgba(255,255,255,.24); border-radius: 10px; padding: 9px; font-size: 13px; font-weight: 600; min-height: 40px; color: #f4f2f0; }
+.sgrid button[aria-pressed="true"] { background: #f4f2f0; color: #170404; }
+.tog { justify-content: space-between; }
+.sw { flex: none; position: relative; width: 48px; height: 28px; border-radius: 14px; background: var(--raise); border: 1px solid var(--line); }
+.sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 22px; height: 22px; border-radius: 50%; background: var(--mute); transition: transform .2s ease; }
+.sw[aria-pressed="true"] { background: var(--ok); border-color: var(--ok); }
+.sw[aria-pressed="true"]::after { transform: translateX(20px); background: #fff; }
+.heroD .big { font: 700 34px/1 var(--display); text-transform: uppercase; letter-spacing: .02em; }
+.site { align-self: flex-start; background: rgba(0,0,0,.4); border: 1px solid rgba(255,255,255,.22); border-radius: 999px; padding: 7px 13px; font-size: 13px; font-weight: 600; min-height: 34px; }
+.undo { flex: none; background: transparent; color: var(--mute); text-decoration: underline; font-size: 13px; padding: 8px 4px; }
+.look { display: inline-flex; align-self: flex-start; background: var(--raise); border: 1px solid var(--line); border-radius: 999px; padding: 3px; gap: 2px; }
+.look button { background: transparent; border-radius: 999px; padding: 8px 16px; font-size: 13px; font-weight: 600; color: var(--mute); min-height: 36px; }
+.look button[aria-pressed="true"] { background: var(--red); color: #fff; }
+.chapter { display: flex; flex-direction: column; gap: 6px; max-width: 60ch; border-top: 1px solid var(--line); padding-top: 24px; }
+.chapter h2 { font: 700 30px/1 var(--display); text-transform: uppercase; letter-spacing: .02em; }
+.chapter p { color: var(--mute); }
+/* Mix a vial */
+.sheet { background: var(--surface); border: 1px solid var(--line); border-radius: 22px; padding: 16px; display: flex; flex-direction: column; gap: 14px; }
+.sheet h3 { font: 700 22px/1 var(--display); text-transform: uppercase; letter-spacing: .02em; }
+.q { display: flex; flex-direction: column; gap: 7px; }
+.q > span { font-size: 12.5px; color: var(--mute); font-weight: 600; }
+.chips { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.chips button { background: var(--raise); border: 1.5px solid transparent; border-radius: 12px; padding: 11px 4px; font-weight: 600; font-size: 14px; min-height: 44px; }
+.chips button[aria-pressed="true"] { border-color: var(--red); background: color-mix(in srgb, var(--red) 14%, var(--surface)); }
+.answer { background: #160606; color: #f4f2f0; border: 1px solid #4a1414; border-radius: 18px; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+.answer .k { font: 600 11px/1 var(--body); letter-spacing: .13em; text-transform: uppercase; color: #e9a3a3; }
+.answer .v { font: 700 56px/.9 var(--display); }
+.answer .v small { font-size: 24px; font-weight: 600; margin-left: 6px; }
+.answer .n { font-size: 13px; color: #cfc6c6; }
+.syr { position: relative; height: 26px; border-radius: 6px; border: 1.5px solid rgba(255,255,255,.55); overflow: hidden;
+  background: repeating-linear-gradient(90deg, transparent 0 calc(10% - 1px), rgba(255,255,255,.35) calc(10% - 1px) 10%); }
+.syr i { position: absolute; inset: 0 auto 0 0; background: var(--red); opacity: .85; transition: width .3s ease; }
+.syr-scale { display: flex; justify-content: space-between; font-size: 10.5px; color: #cfc6c6; font-variant-numeric: tabular-nums; }
+.pill { flex: none; background: var(--raise); border-radius: 999px; padding: 6px 11px; font-size: 12.5px; font-weight: 700; white-space: nowrap; }
+.srow { flex-direction: column; align-items: stretch; gap: 8px; padding: 13px 14px; }
+.srow .top { display: flex; align-items: center; gap: 10px; }
+.srow .gauge { height: 6px; border-radius: 3px; margin: 0; }
+.srow.low { border-color: color-mix(in srgb, var(--warn) 55%, var(--line)); }
+.srow.low .row-sub { color: var(--warn); }
+.calm { font-size: 15px; padding: 2px 4px; }
+.calm b { font-weight: 700; }
+.cal-head { display: flex; justify-content: space-between; align-items: baseline; }
+.cal-head span { font-size: 12.5px; color: var(--mute); }
+.cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; }
+.cal-grid .dow { text-align: center; font-size: 10.5px; color: var(--mute); padding-bottom: 2px; }
+.cd { position: relative; aspect-ratio: 1; min-height: 38px; border-radius: 11px; background: transparent; font-size: 13.5px; font-weight: 500; font-variant-numeric: tabular-nums; display: grid; place-items: center; padding-bottom: 7px; }
+.cd::after { content: ""; position: absolute; bottom: 5px; left: 50%; width: 6px; height: 6px; margin-left: -3px; border-radius: 50%; }
+.cd.full::after { background: var(--ok); }
+.cd.part::after { border: 1.5px solid var(--warn); }
+.cd.miss { color: var(--mute); }
+.cd.fut { color: var(--mute); opacity: .5; }
+.cd.today { background: var(--red); color: #fff; font-weight: 700; }
+.cd.today.full::after { background: #fff; }
+.cd.today.part::after { border-color: #fff; }
+.cd.sel { box-shadow: inset 0 0 0 1.5px var(--text); }
+.cal-key { display: flex; gap: 14px; font-size: 11.5px; color: var(--mute); flex-wrap: wrap; }
+.cal-key i { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 5px; }
+.okdot { flex: none; width: 26px; height: 26px; border-radius: 50%; background: var(--ok); color: #06200f; display: grid; place-items: center; font-size: 14px; font-weight: 700; }
+.catch { border-style: dashed; flex-wrap: wrap; }
+.catch .acts { display: flex; gap: 8px; }
+.ghost { background: var(--raise); border-radius: 10px; padding: 8px 12px; font-size: 13px; font-weight: 600; min-height: 36px; }
+.rec { font: 600 10.5px/1 var(--body); letter-spacing: .12em; text-transform: uppercase; color: var(--ok); }
+
+/* H / I: add a peptide, your stack */
+.field { background: var(--raise); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; font: inherit; color: var(--text); width: 100%; min-height: 46px; }
+.field::placeholder { color: var(--mute); }
+.opts { display: flex; flex-wrap: wrap; gap: 6px; }
+.opts button { background: var(--raise); border: 1.5px solid transparent; border-radius: 12px; padding: 10px 13px; font-weight: 600; font-size: 14px; min-height: 44px; }
+.opts button[aria-pressed="true"] { border-color: var(--red); background: color-mix(in srgb, var(--red) 14%, var(--surface)); }
+.opts.days button { flex: 1; padding: 10px 0; border-radius: 50%; aspect-ratio: 1; min-height: 0; }
+.bigstep { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.bigstep button { flex: none; width: 52px; height: 52px; border-radius: 50%; background: var(--raise); font-size: 26px; font-weight: 600; }
+.bigstep b { font: 700 46px/1 var(--display); }
+.bigstep b small { font-size: 20px; font-weight: 600; color: var(--mute); margin-left: 6px; }
+.hmsg { display: flex; align-items: center; gap: 10px; font-size: 14px; }
+.row.paused .row-main { opacity: .5; }
+.tiny { font-size: 12.5px; color: var(--mute); }
+
+/* B: Daily ring */
+.heroB {
+  background: linear-gradient(90deg, rgba(14,14,16,.86), rgba(14,14,16,.6)), var(--surface) url(art/chain.jpg) center / cover no-repeat;
+  border: 1px solid var(--line); border-radius: 22px; padding: 18px 16px;
+  display: flex; gap: 16px; align-items: center;
+}
+.ring { flex: none; position: relative; width: 116px; height: 116px; }
+.ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.ring circle { fill: none; stroke-width: 11; }
+.ring .track { stroke: rgba(255,255,255,.12); }
+.ring .fill { stroke: var(--red); stroke-linecap: round; transition: stroke-dashoffset .35s ease; }
+.ring .mid { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; }
+.ring .mid b { font: 700 38px/.9 var(--display); }
+.ring .mid span { font-size: 11px; color: var(--mute); }
+.heroB .side { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.streak b { font: 700 30px/1 var(--display); }
+.streak span { color: var(--mute); font-size: 13px; margin-left: 4px; }
+.week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.week span { text-align: center; font-size: 10.5px; color: var(--mute); display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.week i { width: 100%; max-width: 20px; aspect-ratio: 1; border-radius: 50%; background: var(--raise); }
+.week i.full { background: var(--ok); }
+.week i.part { background: transparent; border: 2px solid var(--red); }
+.check {
+  flex: none; width: 36px; height: 36px; border-radius: 50%;
+  background: transparent; border: 2px solid var(--line); display: grid; place-items: center;
+  font-size: 17px; color: transparent;
+}
+.done .check { background: var(--ok); border-color: var(--ok); color: #06200f; }
+
+/* C: Cockpit */
+.heroC { background: linear-gradient(180deg, rgba(23,23,26,.25) 0%, rgba(23,23,26,.7) 26%, var(--surface) 44%), var(--surface) url(art/silk.jpg) center top / 100% auto no-repeat; padding-top: 54px !important; text-shadow: 0 1px 8px rgba(0,0,0,.6); border: 1px solid var(--line); border-radius: 22px; padding: 16px; display: flex; flex-direction: column; gap: 14px; }
+.cyc-top { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.cyc-top b { font: 600 19px/1 var(--display); text-transform: uppercase; letter-spacing: .03em; }
+.cyc-top span { color: var(--mute); font-size: 12.5px; white-space: nowrap; }
+.cyc-top span b { color: var(--text); font: 700 20px/1 var(--display); }
+.bar { height: 8px; border-radius: 4px; background: var(--raise); overflow: hidden; }
+.bar i { display: block; height: 100%; border-radius: 4px; background: var(--red); }
+.tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.tile { background: var(--raise); border-radius: 12px; padding: 10px 10px 9px; min-width: 0; }
+.tile .k { font-size: 10.5px; letter-spacing: .1em; text-transform: uppercase; color: var(--mute); }
+.tile .v { font: 700 28px/1.05 var(--display); }
+.tile .v small { font-size: 14px; font-weight: 600; color: var(--mute); margin-left: 2px; }
+.tile .n { font-size: 11.5px; color: var(--mute); }
+.tile.warn .v, .tile.warn .n { color: var(--warn); }
+.gauge { height: 4px; border-radius: 2px; background: var(--raise); margin-top: 6px; overflow: hidden; }
+.gauge i { display: block; height: 100%; }
+.mini {
+  flex: none; background: var(--red); border-radius: 10px; padding: 9px 14px; font-weight: 700; font-size: 13.5px; min-height: 38px;
+}
+.done .mini { background: var(--raise); color: var(--ok); }
+
+.gains { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 6px; max-width: 390px; margin: 0 auto; width: 100%; }
+.gains li { padding-left: 16px; position: relative; color: var(--mute); font-size: 13.5px; }
+.gains li::before { content: ""; position: absolute; left: 0; top: .58em; width: 7px; height: 2px; background: var(--red); }
+.gains b { color: var(--text); font-weight: 600; }
+
+.shared { border-top: 1px solid var(--line); padding-top: 24px; display: flex; flex-direction: column; gap: 12px; }
+.shared h2 { font: 700 24px/1 var(--display); text-transform: uppercase; letter-spacing: .02em; }
+.shared ul { padding-left: 18px; color: var(--mute); display: flex; flex-direction: column; gap: 6px; max-width: 65ch; }
+.shared li b { color: var(--text); font-weight: 600; }
+.fine { color: var(--mute); font-size: 12.5px; }
+.heroA.clear .k, .heroA.clear { color: var(--text); }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <header class="intro">
+    <div class="eyebrow">PepBros redesign</div>
+    <h1>A simpler, better-looking PepBros</h1>
+    <p>Tappable mockups: four takes on the Today screen, a four-tap way to add a peptide, then optional vial tracking. Use the switch to compare a dark and a light look. Hero art was rendered on PGX3, the fleet's media node. Doses shown are sample data. D is new and aimed at making logging effortless. Pick one, or mix parts.</p>
+    <div class="look" role="group" aria-label="Look">
+      <button type="button" id="look-dark" aria-pressed="true">Dark look</button>
+      <button type="button" id="look-light" aria-pressed="false">Light look</button>
+    </div>
+  </header>
+
+  <main class="options">
+
+    <!-- D -->
+    <section class="opt" aria-labelledby="hd">
+      <div class="opt-head">
+        <div class="letter">D</div>
+        <div><div class="rec">New, recommended</div><h2 id="hd">Stack check-in</h2><p>Log everything you just took with one tap.</p></div>
+      </div>
+      <div class="phone">
+        <div class="appbar"><div class="brand">Pep<b>Bros</b></div><div class="date">Sat, Nov 28</div></div>
+        <div class="heroA heroD" id="d-hero">
+          <div class="k" id="d-k"></div>
+          <div class="big" id="d-title"></div>
+          <ul class="stack" id="d-stack"></ul>
+          <div class="hint" id="d-hint">Tap a name to leave it out. Tap the units to change today's amount.</div>
+          <button class="site" id="d-site" type="button"></button>
+          <div class="sgrid" id="d-sites" hidden></div>
+          <button class="take" id="d-log" type="button"></button>
+        </div>
+        <div class="rows" id="d-done"></div>
+        <div class="row catch" id="d-catch"></div>
+        <div class="sheet">
+          <div class="cal-head"><h3>November</h3><span id="d-day"></span></div>
+          <div class="cal-grid" id="d-cal"></div>
+          <div class="cal-key"><span><i style="background:var(--ok)"></i>All logged</span><span><i style="border:1.5px solid var(--warn)"></i>Some logged</span><span>No dot: none</span></div>
+        </div>
+        <div class="nav" data-on="Today"></div>
+      </div>
+      <ul class="gains">
+        <li><b>One tap for the whole stack.</b> Peptides taken together are logged together.</li>
+        <li><b>Taking only some?</b> Tap a peptide to leave it out. The rest stay on the card to log later or skip.</li>
+        <li><b>Different amount today?</b> Tap the units, nudge them up or down, and only today's dose changes.</li>
+        <li><b>No body diagram, no pop-ups.</b> The site alternates left and right by itself. Tap the chip to pick another site from the ones you use.</li>
+        <li><b>Missed days never pile up.</b> Fill a day in as "same as usual" or skip it.</li>
+        <li><b>The month calendar stays on the front page.</b> Each day shows at a glance whether it was fully logged; tap a day for its doses.</li>
+      </ul>
+    </section>
+
+    <!-- A -->
+    <section class="opt" aria-labelledby="ha">
+      <div class="opt-head">
+        <div class="letter">A</div>
+        <div><h2 id="ha">Next up</h2><p>The hero is your next dose and one button.</p></div>
+      </div>
+      <div class="phone">
+        <div class="appbar"><div class="brand">Pep<b>Bros</b></div><div class="date">Sat, Nov 28</div></div>
+        <div class="heroA" id="a-hero">
+          <div class="k" id="a-k"></div>
+          <div class="name" id="a-name"></div>
+          <div class="dose num" id="a-dose"></div>
+          <div class="meta" id="a-meta"></div>
+          <button class="take" id="a-take" type="button">Take now</button>
+          <div class="segs" id="a-segs"></div>
+          <div class="count" id="a-count"></div>
+        </div>
+        <div class="sect">Later today</div>
+        <div class="rows" id="a-rows"></div>
+        <div class="nav" data-on="Today"></div>
+      </div>
+      <ul class="gains">
+        <li><b>One tap to log.</b> Dose, units and the next injection site are already filled in.</li>
+        <li><b>No reading required.</b> The biggest thing on screen is the amount to draw.</li>
+        <li>Best if you mostly open the app to take a dose.</li>
+      </ul>
+    </section>
+
+    <!-- B -->
+    <section class="opt" aria-labelledby="hb">
+      <div class="opt-head">
+        <div class="letter">B</div>
+        <div><h2 id="hb">Daily ring</h2><p>The hero is today's progress and your streak.</p></div>
+      </div>
+      <div class="phone">
+        <div class="appbar"><div class="brand">Pep<b>Bros</b></div><div class="date">Sat, Nov 28</div></div>
+        <div class="heroB">
+          <div class="ring">
+            <svg viewBox="0 0 110 110" aria-hidden="true">
+              <circle class="track" cx="55" cy="55" r="44"/>
+              <circle class="fill" id="b-ring" cx="55" cy="55" r="44" stroke-dasharray="276.46" stroke-dashoffset="276.46"/>
+            </svg>
+            <div class="mid"><b class="num" id="b-count">0/5</b><span>doses today</span></div>
+          </div>
+          <div class="side">
+            <div class="streak"><b class="num">12</b><span>day streak</span></div>
+            <div class="week">
+              <span><i class="full"></i>S</span><span><i class="full"></i>M</span><span><i class="full"></i>T</span><span><i class="full"></i>W</span><span><i class="full"></i>T</span><span><i class="full"></i>F</span><span><i class="part"></i>S</span>
+            </div>
+          </div>
+        </div>
+        <div class="sect">Today's checklist</div>
+        <div class="rows" id="b-rows"></div>
+        <div class="nav" data-on="Today"></div>
+      </div>
+      <ul class="gains">
+        <li><b>Tick doses off like a checklist.</b> The ring fills as you go.</li>
+        <li><b>A week strip sits in the hero.</b> The month calendar stays below it on the home screen.</li>
+        <li>Best if staying consistent is the main goal.</li>
+      </ul>
+    </section>
+
+    <!-- C -->
+    <section class="opt" aria-labelledby="hc">
+      <div class="opt-head">
+        <div class="letter">C</div>
+        <div><h2 id="hc">Cockpit</h2><p>The hero is cycle, supply and today at a glance.</p></div>
+      </div>
+      <div class="phone">
+        <div class="appbar"><div class="brand">Pep<b>Bros</b></div><div class="date">Sat, Nov 28</div></div>
+        <div class="heroC">
+          <div class="cyc-top"><b>Recovery stack</b><span>Day <b class="num">23</b> of 56</span></div>
+          <div class="bar"><i style="width:41%"></i></div>
+          <div class="tiles">
+            <div class="tile"><div class="k">Today</div><div class="v num" id="c-count">2<small>/5</small></div><div class="n" id="c-left">3 to go</div></div>
+            <div class="tile"><div class="k">Next</div><div class="v num" id="c-next">8:00<small>AM</small></div><div class="n" id="c-nextname">BPC-157</div></div>
+            <div class="tile warn"><div class="k">Supply</div><div class="v num">9<small>days</small></div><div class="n">TB-500 low</div></div>
+          </div>
+        </div>
+        <div class="sect">Peptides today</div>
+        <div class="rows" id="c-rows"></div>
+        <div class="nav" data-on="Today"></div>
+      </div>
+      <ul class="gains">
+        <li><b>Nothing sneaks up on you.</b> Low vials and cycle end dates show on the home screen.</li>
+        <li><b>Each row shows what is left in the vial</b> next to its Take button.</li>
+        <li>Best if you run several peptides and manage stock closely.</li>
+      </ul>
+    </section>
+  </main>
+
+  <div class="chapter">
+    <div class="eyebrow">Setting up</div>
+    <h2>Add a peptide in four taps</h2>
+    <p>No vial size, no water, no stock counts. You say what it is, how many units you draw and when. Vial tracking becomes an optional extra that starts switched off.</p>
+  </div>
+
+  <div class="options">
+    <section class="opt" aria-labelledby="hh">
+      <div class="opt-head">
+        <div class="letter">H</div>
+        <div><h2 id="hh">Add a peptide</h2><p>Name, units, when. That is the whole form.</p></div>
+      </div>
+      <div class="phone">
+        <div class="appbar"><div class="brand">Pep<b>Bros</b></div><div class="date">Add peptide</div></div>
+        <div class="row hmsg" id="h-msg" hidden></div>
+        <div class="sheet">
+          <div class="q"><span>Which one?</span>
+            <input class="field" id="h-q" type="text" placeholder="Search or type a name" autocomplete="off" aria-label="Peptide name">
+            <div class="opts" id="h-names"></div>
+          </div>
+          <div id="h-rest" hidden style="display:flex;flex-direction:column;gap:14px">
+            <div class="q"><span>How much do you draw?</span>
+              <div class="bigstep"><button type="button" data-s="-1" aria-label="Less">−</button><b id="h-units"></b><button type="button" data-s="1" aria-label="More">+</button></div>
+              <div class="tiny">The number on your syringe. Nothing else needed.</div>
+            </div>
+            <div class="q"><span>When?</span><div class="opts" id="h-when"></div></div>
+            <div class="q"><span>How often?</span><div class="opts" id="h-freq"></div><div class="opts days" id="h-days" hidden></div></div>
+            <button class="take" type="button" id="h-add"></button>
+          </div>
+        </div>
+        <div class="nav" data-on="Stack"></div>
+      </div>
+      <ul class="gains">
+        <li><b>Three questions instead of twelve fields.</b> The usual amount is pre-filled when you pick a name.</li>
+        <li><b>Picking a time puts it in that stack.</b> Morning, midday or bedtime; there is nothing separate to build.</li>
+        <li>Try it: add one here and it appears in the stack in I and on the Today card in D.</li>
+      </ul>
+    </section>
+
+    <section class="opt" aria-labelledby="hi">
+      <div class="opt-head">
+        <div class="letter">I</div>
+        <div><h2 id="hi">Your stack</h2><p>Everything you take, grouped by time of day.</p></div>
+      </div>
+      <div class="phone">
+        <div class="appbar"><div class="brand">Pep<b>Bros</b></div><div class="date">Stack</div></div>
+        <div id="i-groups" style="display:flex;flex-direction:column;gap:10px"></div>
+        <button class="ghost" type="button" style="align-self:flex-start">+ Add peptide</button>
+        <div class="sect">Extras</div>
+        <div class="rows"><div class="row tog"><div class="row-main"><div class="row-name">Track vials and stock</div><div class="row-sub" id="i-tracknote"></div></div><button type="button" class="sw" id="i-track" aria-pressed="false" aria-label="Track vials and stock"></button></div></div>
+        <div class="nav" data-on="Stack"></div>
+      </div>
+      <ul class="gains">
+        <li><b>This replaces the Supply tab.</b> One line each: name, units, how often.</li>
+        <li><b>Taking a break from one?</b> Switch it off and it leaves Today without being deleted.</li>
+        <li>Vial tracking is one switch, off by default. Flip it and watch a Supply tab appear in every bottom bar on this page.</li>
+      </ul>
+    </section>
+  </div>
+
+  <div class="chapter">
+    <div class="eyebrow">Vials and stock · optional</div>
+    <h2>Less to type, less to read</h2>
+    <p>Today you fill in about a dozen fields to add a peptide, and each supply card lists concentration, mL per dose, remaining mcg and more. If you do switch tracking on, these two screens replace that.</p>
+  </div>
+
+  <div class="options">
+    <section class="opt" aria-labelledby="he">
+      <div class="opt-head">
+        <div class="letter">E</div>
+        <div><h2 id="he">Mix a vial</h2><p>Three taps in, one number out.</p></div>
+      </div>
+      <div class="phone">
+        <div class="appbar"><div class="brand">Pep<b>Bros</b></div><div class="date">New vial</div></div>
+        <div class="sheet">
+          <h3>BPC-157</h3>
+          <div class="q"><span>Vial size</span><div class="chips" data-k="mg"><button type="button" data-v="5">5 mg</button><button type="button" data-v="10">10 mg</button><button type="button" data-v="15">15 mg</button></div></div>
+          <div class="q"><span>Water you added</span><div class="chips" data-k="ml"><button type="button" data-v="1">1 mL</button><button type="button" data-v="2">2 mL</button><button type="button" data-v="3">3 mL</button></div></div>
+          <div class="q"><span>Your dose</span><div class="chips" data-k="mcg"><button type="button" data-v="250">250 mcg</button><button type="button" data-v="500">500 mcg</button><button type="button" data-v="750">750 mcg</button></div></div>
+        </div>
+        <div class="answer">
+          <div class="k">Draw to</div>
+          <div class="v num" id="e-units"></div>
+          <div class="syr" aria-hidden="true"><i id="e-fill"></i></div>
+          <div class="syr-scale" aria-hidden="true"><span>0</span><span>50</span><span>100 units</span></div>
+          <div class="n" id="e-note"></div>
+          <button class="take" type="button" id="e-start">Start this vial</button>
+        </div>
+        <div class="nav" data-on="Supply"></div>
+      </div>
+      <ul class="gains">
+        <li><b>The app does the maths.</b> You only see the number on your syringe.</li>
+        <li><b>Asked once.</b> The next vial offers "Same as last time".</li>
+        <li>Sizes and usual doses come pre-picked from the peptide list; type a custom value only if yours differs.</li>
+      </ul>
+    </section>
+
+    <section class="opt" aria-labelledby="hf">
+      <div class="opt-head">
+        <div class="letter">F</div>
+        <div><h2 id="hf">Calm supply</h2><p>One line per peptide. Details only when you tap.</p></div>
+      </div>
+      <div class="phone">
+        <div class="appbar"><div class="brand">Pep<b>Bros</b></div><div class="date">Supply</div></div>
+        <div class="calm">All stocked, except <b>TB-500</b>.</div>
+        <div class="rows" id="f-rows"></div>
+        <button class="ghost" type="button" style="align-self:flex-start">+ New vial</button>
+        <div class="nav" data-on="Supply"></div>
+      </div>
+      <ul class="gains">
+        <li><b>Three facts per peptide:</b> what to draw, doses left in the vial, spare vials.</li>
+        <li><b>Quiet until something is low.</b> No summary tiles, badges or projections on the list.</li>
+        <li>Kits, reorder levels, cycle length and colours move to a details screen with sensible defaults.</li>
+      </ul>
+    </section>
+  </div>
+
+  <div class="options">
+    <section class="opt" aria-labelledby="hg">
+      <div class="opt-head">
+        <div class="letter">G</div>
+        <div><h2 id="hg">Sites you use</h2><p>A setting. Switch one on here and watch the chip in D change.</p></div>
+      </div>
+      <div class="phone">
+        <div class="appbar"><div class="brand">Pep<b>Bros</b></div><div class="date">Settings</div></div>
+        <div class="sect">Injection sites</div>
+        <div class="rows" id="g-rows"></div>
+        <div class="nav" data-on=""></div>
+      </div>
+      <ul class="gains">
+        <li><b>Only your sites appear when logging.</b> With one switched on, the chip just flips left and right.</li>
+        <li><b>With two or more,</b> tapping the chip opens a short list of exactly those.</li>
+        <li>New users start with Glute and Abdomen on; everything else is off until wanted.</li>
+      </ul>
+    </section>
+  </div>
+
+  <section class="shared">
+    <h2>Easier in all three</h2>
+    <ul>
+      <li><b>Four tabs instead of five.</b> Today, Stack, Cycles, History. Logging happens from Today, and Supply only appears if you switch vial tracking on.</li>
+      <li><b>Take is one tap.</b> The app rotates the injection site for you; press and hold to change dose, site or time.</li>
+      <li><b>Cleaner type and spacing.</b> Big condensed numerals for doses, quieter labels, the same red.</li>
+      <li><b>Same data and sync.</b> Only the look and flow change.</li>
+    </ul>
+    <p class="fine">Mockups only. Nothing in the live app has changed.</p>
+  </section>
+</div>
+
+<script>
+var DOSES = [
+  { name: 'Tirzepatide', amt: '5', unit: 'mg', units: '25 units', site: 'Right thigh', time: '6:30 AM', color: '#60a5fa', left: 62, done: true },
+  { name: 'GHK-Cu', amt: '1', unit: 'mg', units: '20 units', site: 'Left abdomen', time: '6:30 AM', color: '#2dd4bf', left: 48, done: true },
+  { name: 'BPC-157', amt: '250', unit: 'mcg', units: '10 units', site: 'Right abdomen', time: '8:00 AM', color: '#f472b6', left: 71, done: false },
+  { name: 'TB-500', amt: '2', unit: 'mg', units: '40 units', site: 'Left thigh', time: '12:00 PM', color: '#f0a53a', left: 14, done: false },
+  { name: 'CJC-1295 / Ipamorelin', amt: '100', unit: 'mcg', units: '10 units', site: 'Left abdomen', time: '9:30 PM', color: '#a78bfa', left: 55, done: false }
+];
+function copy() { return DOSES.map(function (d) { return Object.assign({}, d); }); }
+function el(id) { return document.getElementById(id); }
+function sub(d) { return d.amt + ' ' + d.unit + ' · ' + d.units; }
+
+/* A */
+var A = copy();
+function renderA() {
+  var doneN = A.filter(function (d) { return d.done; }).length;
+  var next = A.filter(function (d) { return !d.done; })[0];
+  el('a-segs').innerHTML = A.map(function (d) { return '<i class="' + (d.done ? 'f' : '') + '"></i>'; }).join('');
+  el('a-count').textContent = doneN + ' of ' + A.length + ' done today';
+  if (next) {
+    el('a-hero').classList.remove('clear');
+    el('a-k').textContent = 'Next up · ' + next.time;
+    el('a-name').textContent = next.name;
+    el('a-dose').innerHTML = next.amt + '<small>' + next.unit + '</small>';
+    el('a-meta').innerHTML = '<span class="chip">' + next.units + '</span><span class="chip">' + next.site + '</span>';
+    el('a-take').textContent = 'Take now';
+  } else {
+    el('a-hero').classList.add('clear');
+    el('a-k').textContent = 'All done';
+    el('a-name').textContent = 'Nothing left today';
+    el('a-dose').innerHTML = A.length + '<small>of ' + A.length + '</small>';
+    el('a-meta').innerHTML = '<span class="chip">Next dose tomorrow 6:30 AM</span>';
+    el('a-take').textContent = 'Reset demo';
+  }
+  var later = A.filter(function (d) { return !d.done && d !== next; });
+  el('a-rows').innerHTML = later.length ? later.map(function (d) {
+    return '<div class="row"><span class="dot" style="background:' + d.color + '"></span><div class="row-main"><div class="row-name">' + d.name + '</div><div class="row-sub">' + sub(d) + '</div></div><span class="row-time">' + d.time + '</span></div>';
+  }).join('') : '<div class="row"><div class="row-main"><div class="row-sub">No more doses scheduled.</div></div></div>';
+}
+el('a-take').addEventListener('click', function () {
+  var next = A.filter(function (d) { return !d.done; })[0];
+  if (next) next.done = true; else A = copy();
+  renderA();
+});
+
+/* B */
+var B = copy();
+function renderB() {
+  var n = B.filter(function (d) { return d.done; }).length;
+  el('b-count').textContent = n + '/' + B.length;
+  el('b-ring').style.strokeDashoffset = (276.46 * (1 - n / B.length)).toFixed(2);
+  el('b-rows').innerHTML = B.map(function (d, i) {
+    return '<div class="row' + (d.done ? ' done' : '') + '"><button class="check" type="button" data-i="' + i + '" aria-pressed="' + d.done + '" aria-label="' + d.name + ' taken">✓</button><div class="row-main"><div class="row-name">' + d.name + '</div><div class="row-sub">' + sub(d) + '</div></div><span class="row-time">' + d.time + '</span></div>';
+  }).join('');
+}
+el('b-rows').addEventListener('click', function (e) {
+  var b = e.target.closest('.check'); if (!b) return;
+  B[+b.dataset.i].done = !B[+b.dataset.i].done; renderB();
+});
+
+/* C */
+var C = copy();
+function renderC() {
+  var n = C.filter(function (d) { return d.done; }).length;
+  var next = C.filter(function (d) { return !d.done; })[0];
+  el('c-count').innerHTML = n + '<small>/' + C.length + '</small>';
+  el('c-left').textContent = next ? (C.length - n) + ' to go' : 'All done';
+  if (next) { var t = next.time.split(' '); el('c-next').innerHTML = t[0] + '<small>' + t[1] + '</small>'; el('c-nextname').textContent = next.name; }
+  else { el('c-next').innerHTML = '6:30<small>AM</small>'; el('c-nextname').textContent = 'Tomorrow'; }
+  el('c-rows').innerHTML = C.map(function (d, i) {
+    var col = d.left < 20 ? 'var(--warn)' : d.color;
+    return '<div class="row' + (d.done ? ' done' : '') + '"><span class="dot" style="background:' + d.color + '"></span><div class="row-main"><div class="row-name">' + d.name + '</div><div class="row-sub">' + sub(d) + ' · ' + d.left + '% of vial left</div><div class="gauge"><i style="width:' + d.left + '%;background:' + col + '"></i></div></div><button class="mini" type="button" data-i="' + i + '">' + (d.done ? 'Done' : 'Take') + '</button></div>';
+  }).join('');
+}
+el('c-rows').addEventListener('click', function (e) {
+  var b = e.target.closest('.mini'); if (!b) return;
+  C[+b.dataset.i].done = !C[+b.dataset.i].done; renderC();
+});
+
+/* D */
+var GROUPS = [
+  { label: 'Morning stack', time: '6:30 AM', items: [0, 1, 2] },
+  { label: 'Midday', time: '12:00 PM', items: [3] },
+  { label: 'Bedtime', time: '9:30 PM', items: [4] }
+];
+var D = { i: 0, side: 'Left', done: [], caught: '', sel: 28, rem: null, off: {} };
+var PART = { 8: 3, 19: 4 };
+function flip(sd) { return sd === 'Left' ? 'Right' : 'Left'; }
+var SITES = { Glute: true, Abdomen: false, Thigh: false, Delt: false };
+function enabledAreas() { return Object.keys(SITES).filter(function (a) { return SITES[a]; }); }
+function renderD() {
+  D.amt = D.amt || {};
+  if (!D.area || !SITES[D.area]) D.area = enabledAreas()[0];
+  var g = GROUPS[D.i];
+  if (!g) el('d-sites').hidden = true;
+  if (g) {
+    if (!D.rem) D.rem = g.items.slice();
+    var n = D.rem.filter(function (x) { return !D.off[x]; }).length;
+    el('d-hint').style.display = '';
+    el('d-hero').classList.remove('clear');
+    el('d-k').textContent = (D.i === 0 ? 'Ready now' : 'Next') + ' · ' + g.time;
+    el('d-title').textContent = D.rem.length < g.items.length ? g.label + ' · ' + D.rem.length + ' left' : g.label;
+    el('d-stack').innerHTML = D.rem.map(function (x) {
+      var base = parseFloat(DOSES[x].units), amt = D.amt[x] == null ? base : D.amt[x];
+      var right = D.edit === x
+        ? '<span class="step"><button type="button" data-s="-1" data-x="' + x + '" aria-label="Less">−</button><b>' + amt + ' units</b><button type="button" data-s="1" data-x="' + x + '" aria-label="More">+</button></span>'
+        : '<button type="button" class="units' + (amt !== base ? ' chg' : '') + '" data-u="' + x + '">' + amt + ' units' + (amt !== base ? ' · today' : '') + '</button>';
+      return '<li><button type="button" class="pick" data-x="' + x + '" aria-pressed="' + !D.off[x] + '"><i>✓</i>' + DOSES[x].name + '</button>' + right + '</li>';
+    }).join('');
+    el('d-site').style.display = '';
+    var areas = enabledAreas();
+    el('d-site').textContent = D.area + ' · ' + D.side + (areas.length > 1 ? '  ▾' : '  ⇄');
+    el('d-sites').hidden = !(D.pick && areas.length > 1);
+    el('d-sites').innerHTML = areas.map(function (a) {
+      return ['Left', 'Right'].map(function (sd) { return '<button type="button" data-a="' + a + '" data-sd="' + sd + '" aria-pressed="' + (a === D.area && sd === D.side) + '">' + a + ' · ' + sd + '</button>'; }).join('');
+    }).join('');
+    el('d-log').textContent = n === 0 ? 'Skip these today' : n < D.rem.length ? 'Log ' + n + ' of ' + D.rem.length : n > 1 ? 'Log all ' + n : 'Log dose';
+  } else {
+    el('d-hero').classList.add('clear');
+    el('d-k').textContent = 'All done';
+    el('d-title').textContent = 'See you tomorrow';
+    el('d-stack').innerHTML = '<li>' + D.done.reduce(function (t, r) { return t + r.n; }, 0) + ' doses logged today</li>';
+    el('d-hint').style.display = 'none';
+    el('d-site').style.display = 'none';
+    el('d-log').textContent = 'Reset demo';
+  }
+  el('d-done').innerHTML = D.done.map(function (r, idx) {
+    var last = idx === D.done.length - 1;
+    return '<div class="row"><span class="okdot">✓</span><div class="row-main"><div class="row-name">' + r.label + '</div><div class="row-sub">' + (r.n ? r.n + (r.n > 1 ? ' doses' : ' dose') + ' · ' + r.site : 'Not taken today') + '</div></div>' + (last ? '<button class="undo" type="button" id="d-undo">Undo</button>' : '') + '</div>';
+  }).join('');
+  var nToday = D.done.reduce(function (t, r) { return t + r.n; }, 0);
+  function dayN(d) { return d === 28 ? nToday : d > 28 ? -1 : d === 27 ? (D.caught === 'filled in as usual' ? 5 : 0) : (PART[d] || 5); }
+  var cal = ['S','M','T','W','T','F','S'].map(function (x) { return '<div class="dow">' + x + '</div>'; }).join('');
+  for (var d = 1; d <= 30; d++) {
+    var n = dayN(d);
+    var c = n < 0 ? 'fut' : n >= 5 ? 'full' : n > 0 ? 'part' : 'miss';
+    cal += '<button type="button" class="cd ' + c + (d === 28 ? ' today' : '') + (d === D.sel ? ' sel' : '') + '" data-d="' + d + '"' + (n < 0 ? ' disabled' : '') + '>' + d + '</button>';
+  }
+  el('d-cal').innerHTML = cal;
+  var sn = dayN(D.sel);
+  el('d-day').textContent = (D.sel === 28 ? 'Today' : 'Nov ' + D.sel) + ' · ' + (sn === 0 ? 'nothing logged' : sn + ' of ' + (D.sel === 28 ? DOSES.length : 5) + ' logged');
+  el('d-catch').innerHTML = D.caught
+    ? '<span class="okdot">✓</span><div class="row-main"><div class="row-sub">Yesterday ' + D.caught + '.</div></div>'
+    : '<div class="row-main"><div class="row-name">Yesterday wasn\'t logged</div><div class="row-sub">No backlog. One tap settles it.</div></div><div class="acts"><button class="ghost" type="button" data-c="filled in as usual">Same as usual</button><button class="ghost" type="button" data-c="skipped">Skip</button></div>';
+}
+el('d-log').addEventListener('click', function () {
+  var g = GROUPS[D.i];
+  if (!g) { D = { i: 0, side: 'Left', done: [], caught: D.caught, sel: D.sel, rem: null, off: {} }; }
+  else {
+    var pick = D.rem.filter(function (x) { return !D.off[x]; });
+    var prev = { rem: D.rem.slice(), i: D.i, side: D.side };
+    if (!pick.length) { D.done.push({ label: (D.rem.length < g.items.length ? 'Rest of ' + g.label.toLowerCase() : g.label) + ' skipped', n: 0, side: D.side, site: D.area + ' ' + D.side, prev: prev }); D.rem = []; }
+    else {
+      D.done.push({ label: pick.length === g.items.length ? g.label : pick.map(function (x) { return DOSES[x].name; }).join(', '), n: pick.length, side: D.side, site: D.area + ' ' + D.side, prev: prev });
+      D.side = flip(D.side);
+      D.rem = D.rem.filter(function (x) { return D.off[x]; });
+    }
+    if (!D.rem.length) { D.rem = null; D.i++; }
+    D.off = {}; D.edit = null; D.pick = false;
+  }
+  renderD();
+});
+el('d-stack').addEventListener('click', function (e) {
+  var st = e.target.closest('[data-s]');
+  if (st) { var x = +st.dataset.x, cur = D.amt[x] == null ? parseFloat(DOSES[x].units) : D.amt[x]; D.amt[x] = Math.max(0.5, cur + (+st.dataset.s) * 0.5); renderD(); return; }
+  var u = e.target.closest('.units');
+  if (u) { D.edit = +u.dataset.u; renderD(); return; }
+  var b = e.target.closest('.pick'); if (!b) return;
+  D.off[b.dataset.x] = !D.off[b.dataset.x]; renderD();
+});
+el('d-site').addEventListener('click', function () {
+  if (enabledAreas().length > 1) D.pick = !D.pick; else D.side = flip(D.side);
+  renderD();
+});
+el('d-sites').addEventListener('click', function (e) {
+  var b = e.target.closest('button'); if (!b) return;
+  D.area = b.dataset.a; D.side = b.dataset.sd; D.pick = false; renderD();
+});
+function renderG() {
+  el('g-rows').innerHTML = Object.keys(SITES).map(function (a) {
+    return '<div class="row tog"><div class="row-main"><div class="row-name">' + a + '</div><div class="row-sub">Left and right</div></div><button type="button" class="sw" data-a="' + a + '" aria-pressed="' + SITES[a] + '" aria-label="Use ' + a + '"></button></div>';
+  }).join('');
+}
+el('g-rows').addEventListener('click', function (e) {
+  var b = e.target.closest('.sw'); if (!b) return;
+  var a = b.dataset.a;
+  if (SITES[a] && enabledAreas().length === 1) return;
+  SITES[a] = !SITES[a]; renderG(); renderD();
+});
+el('d-done').addEventListener('click', function (e) {
+  if (e.target.id !== 'd-undo') return;
+  var r = D.done.pop(); D.side = r.prev.side; D.i = r.prev.i; D.rem = r.prev.rem; D.off = {}; renderD();
+});
+el('d-cal').addEventListener('click', function (e) {
+  var b = e.target.closest('.cd'); if (!b) return;
+  D.sel = +b.dataset.d; renderD();
+});
+el('d-catch').addEventListener('click', function (e) {
+  var b = e.target.closest('.ghost'); if (!b) return;
+  D.caught = b.dataset.c; renderD();
+});
+
+/* E */
+var E = { mg: 10, ml: 2, mcg: 250 };
+function renderE() {
+  document.querySelectorAll('.chips').forEach(function (c) {
+    c.querySelectorAll('button').forEach(function (b) { b.setAttribute('aria-pressed', String(+b.dataset.v === E[c.dataset.k])); });
+  });
+  var units = E.mcg * E.ml / (E.mg * 10);
+  var doses = Math.floor(E.mg * 1000 / E.mcg);
+  var shown = units % 1 ? units.toFixed(1) : String(units);
+  el('e-units').innerHTML = shown + '<small>units</small>';
+  el('e-fill').style.width = Math.min(100, units) + '%';
+  el('e-note').textContent = units < 3
+    ? 'That is a tiny draw and hard to measure. Adding more water makes it easier.'
+    : doses + ' doses in this vial, about ' + Math.round(doses / 5) + ' weeks at 5 a week.';
+}
+document.querySelectorAll('.chips').forEach(function (c) {
+  c.addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (!b) return;
+    E[c.dataset.k] = +b.dataset.v; renderE();
+  });
+});
+el('e-start').addEventListener('click', function () { this.textContent = this.textContent === 'Vial started ✓' ? 'Start this vial' : 'Vial started ✓'; });
+
+/* F */
+var STOCK = [
+  { name: 'BPC-157', draw: '5 units', left: 78, sub: '31 doses left · 2 spare vials', color: '#f472b6' },
+  { name: 'Tirzepatide', draw: '25 units', left: 50, sub: '2 doses left · 3 spare vials', color: '#60a5fa' },
+  { name: 'TB-500', draw: '40 units', left: 12, sub: '1 dose left · no spare vials · reorder', color: '#f0a53a', low: true },
+  { name: 'GHK-Cu', draw: '20 units', left: 64, sub: '16 doses left · 1 spare vial', color: '#2dd4bf' },
+  { name: 'CJC-1295 / Ipamorelin', draw: '10 units', left: 90, sub: '45 doses left · 1 spare vial', color: '#a78bfa' }
+];
+el('f-rows').innerHTML = STOCK.map(function (p) {
+  return '<div class="row srow' + (p.low ? ' low' : '') + '"><div class="top"><span class="dot" style="background:' + p.color + '"></span><div class="row-main"><div class="row-name">' + p.name + '</div></div><span class="pill">Draw ' + p.draw + '</span></div><div class="gauge"><i style="width:' + p.left + '%;background:' + (p.low ? 'var(--warn)' : p.color) + '"></i></div><div class="row-sub">' + p.sub + '</div></div>';
+}).join('');
+
+/* H / I */
+var NAMES = [['BPC-157', 10], ['TB-500', 40], ['Tirzepatide', 25], ['Retatrutide', 20], ['GHK-Cu', 20], ['CJC-1295 / Ipamorelin', 10], ['Semaglutide', 15], ['NAD+', 50]];
+var WHEN = ['Morning', 'Midday', 'Bedtime'];
+var DOW = ['S', 'M', 'T', 'W', 'T', 'F', 'S'], DOWN = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+var H = { name: null, units: 10, when: 0, freq: 'Every day', days: { 1: true, 3: true, 5: true }, q: '', added: '' };
+var STACK = GROUPS.map(function (g) { return g.items.map(function (x) { return { name: DOSES[x].name, units: parseFloat(DOSES[x].units), freq: 'Every day', on: true }; }); });
+var TRACK = false;
+function esc(t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+function freqText() {
+  if (H.freq !== 'Pick days') return H.freq;
+  var d = DOWN.filter(function (_, i) { return H.days[i]; });
+  return d.length ? d.join(', ') : 'No days picked';
+}
+function renderH() {
+  var q = H.q.trim().toLowerCase();
+  var list = NAMES.filter(function (n) { return !q || n[0].toLowerCase().indexOf(q) >= 0; });
+  var exact = NAMES.some(function (n) { return n[0].toLowerCase() === q; });
+  el('h-names').innerHTML = list.map(function (n) {
+    return '<button type="button" data-n="' + esc(n[0]) + '" data-u="' + n[1] + '" aria-pressed="' + (H.name === n[0]) + '">' + esc(n[0]) + '</button>';
+  }).join('') + (q && !exact ? '<button type="button" data-n="' + esc(H.q.trim()) + '" data-u="10" aria-pressed="' + (H.name === H.q.trim()) + '">Use “' + esc(H.q.trim()) + '”</button>' : '');
+  el('h-rest').hidden = !H.name;
+  el('h-rest').style.display = H.name ? 'flex' : 'none';
+  el('h-units').innerHTML = H.units + '<small>units</small>';
+  el('h-when').innerHTML = WHEN.map(function (w, i) { return '<button type="button" data-w="' + i + '" aria-pressed="' + (H.when === i) + '">' + w + '</button>'; }).join('');
+  el('h-freq').innerHTML = ['Every day', 'Weekdays', 'Pick days'].map(function (f) { return '<button type="button" data-f="' + f + '" aria-pressed="' + (H.freq === f) + '">' + f + '</button>'; }).join('');
+  el('h-days').hidden = H.freq !== 'Pick days';
+  el('h-days').style.display = H.freq === 'Pick days' ? '' : 'none';
+  el('h-days').innerHTML = DOW.map(function (d, i) { return '<button type="button" data-d="' + i + '" aria-pressed="' + !!H.days[i] + '" aria-label="' + DOWN[i] + '">' + d + '</button>'; }).join('');
+  el('h-add').textContent = 'Add to ' + WHEN[H.when].toLowerCase() + ' stack';
+  el('h-msg').hidden = !H.added;
+  el('h-msg').style.display = H.added ? '' : 'none';
+  el('h-msg').innerHTML = '<span class="okdot">✓</span><div class="row-main"><div class="row-sub">' + esc(H.added) + '</div></div>';
+}
+function renderI() {
+  el('i-groups').innerHTML = STACK.map(function (items, gi) {
+    if (!items.length) return '';
+    return '<div class="sect">' + WHEN[gi] + ' · ' + GROUPS[gi].time + '</div><div class="rows">' + items.map(function (p, pi) {
+      return '<div class="row tog' + (p.on ? '' : ' paused') + '"><div class="row-main"><div class="row-name">' + esc(p.name) + '</div><div class="row-sub">' + p.units + ' units · ' + (p.on ? p.freq.toLowerCase() : 'paused') + '</div></div><button type="button" class="sw" data-g="' + gi + '" data-p="' + pi + '" aria-pressed="' + p.on + '" aria-label="Taking ' + esc(p.name) + '"></button></div>';
+    }).join('') + '</div>';
+  }).join('');
+  el('i-track').setAttribute('aria-pressed', String(TRACK));
+  el('i-tracknote').textContent = TRACK ? 'On. A Supply tab appears with the vial screens.' : 'Off. No vial sizes, water or stock counts to enter.';
+}
+el('h-q').addEventListener('input', function () { H.q = this.value; H.added = ''; renderH(); });
+el('h-names').addEventListener('click', function (e) {
+  var b = e.target.closest('button'); if (!b) return;
+  H.name = b.dataset.n; H.units = +b.dataset.u; H.added = ''; renderH();
+});
+document.querySelector('.bigstep').addEventListener('click', function (e) {
+  var b = e.target.closest('button'); if (!b) return;
+  H.units = Math.max(1, H.units + (+b.dataset.s)); renderH();
+});
+el('h-when').addEventListener('click', function (e) { var b = e.target.closest('button'); if (!b) return; H.when = +b.dataset.w; renderH(); });
+el('h-freq').addEventListener('click', function (e) { var b = e.target.closest('button'); if (!b) return; H.freq = b.dataset.f; renderH(); });
+el('h-days').addEventListener('click', function (e) { var b = e.target.closest('button'); if (!b) return; H.days[b.dataset.d] = !H.days[b.dataset.d]; renderH(); });
+el('h-add').addEventListener('click', function () {
+  if (!H.name) return;
+  STACK[H.when].push({ name: H.name, units: H.units, freq: freqText(), on: true });
+  var idx = DOSES.push({ name: H.name, amt: String(H.units), unit: 'units', units: H.units + ' units', site: '', time: GROUPS[H.when].time, color: '#96939a', left: 100, done: false }) - 1;
+  GROUPS[H.when].items.push(idx);
+  if (D.i === H.when && D.rem) D.rem.push(idx);
+  H.added = H.name + ' added to your ' + WHEN[H.when].toLowerCase() + ' stack.';
+  H.name = null; H.q = ''; el('h-q').value = '';
+  renderH(); renderI(); renderD();
+});
+el('i-groups').addEventListener('click', function (e) {
+  var b = e.target.closest('.sw'); if (!b) return;
+  var p = STACK[+b.dataset.g][+b.dataset.p]; p.on = !p.on; renderI();
+});
+function renderNav() {
+  document.querySelectorAll('.nav').forEach(function (nv) {
+    var on = nv.dataset.on, tabs = ['Today', 'Stack', 'Cycles'];
+    if (TRACK || on === 'Supply') tabs.push('Supply');
+    tabs.push('History');
+    nv.style.gridTemplateColumns = 'repeat(' + tabs.length + ', 1fr)';
+    nv.innerHTML = tabs.map(function (t) { return '<span' + (t === on ? ' class="on"' : '') + '><i></i>' + t + '</span>'; }).join('');
+  });
+}
+el('i-track').addEventListener('click', function () { TRACK = !TRACK; renderI(); renderNav(); });
+
+/* Look */
+function setLook(l) {
+  if (l === 'light') document.documentElement.setAttribute('data-look', 'light'); else document.documentElement.removeAttribute('data-look');
+  el('look-dark').setAttribute('aria-pressed', String(l !== 'light'));
+  el('look-light').setAttribute('aria-pressed', String(l === 'light'));
+}
+el('look-dark').addEventListener('click', function () { setLook('dark'); });
+el('look-light').addEventListener('click', function () { setLook('light'); });
+
+renderA(); renderB(); renderC(); renderD(); renderE(); renderG(); renderH(); renderI(); renderNav();
+</script>
+</body>
+</html>
