@@ -152,7 +152,12 @@ function toggleTheme() {
     document.documentElement.setAttribute('data-theme', next);
     document.getElementById('settings-theme-btn').textContent = next === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode';
     appData.settings.theme = next;
-    dbPut('settings', { id: 'app_settings', theme: next });
+    saveSettings();
+}
+
+// Persist the whole settings object (theme, injection sites, supply tracking…)
+function saveSettings() {
+    return dbPut('settings', Object.assign({}, appData.settings, { id: 'app_settings' }));
 }
 
 function applyTheme() {
@@ -254,8 +259,9 @@ function switchTab(tabId) {
     // Lazy-render tabs that need fresh data
     if (tabId === 'dashboard') renderDashboard();
     if (tabId === 'cycles')    renderCycles();
+    if (tabId === 'stack')     rdRenderStack();
     if (tabId === 'tracking')  renderLogDosePlate();
-    if (tabId === 'settings')  renderProtocolTemplatesList();
+    if (tabId === 'settings')  { renderProtocolTemplatesList(); rdRenderSites(); }
     if (tabId === 'history')   { historyVisibleDays = 14; renderHistory(); }
 }
 
@@ -2701,6 +2707,8 @@ function peptideInWashoutOn(p, dateStr) {
 function isScheduledOn(p, dateStr) {
     // Off-cycle in washout → not on the schedule, don't list it.
     if (peptideInWashoutOn(p, dateStr)) return false;
+    // Paused from the Stack tab → kept, but not scheduled.
+    if (p.paused) return false;
     var sched = effectiveSchedule(p);
     if (!sched || !sched.mode) return false;
     var d   = new Date(dateStr + 'T00:00:00');
@@ -2848,40 +2856,8 @@ function updateGreeting() {
 }
 
 function renderTodaySchedule() {
-    var container = document.getElementById('dash-today-list');
-    if (!container) return;
-    var todayStr = localDateStr();
-    var scheduled = getTodaysSchedule();
-    if (!scheduled.length) {
-        container.innerHTML = (appData.peptides || []).length
-            ? '<p style="color:var(--text-secondary);font-size:0.88rem;padding:8px 0;">Nothing scheduled today.</p>'
-            : '<p style="color:var(--text-secondary);font-size:0.88rem;padding:8px 0;">No peptides yet — add one in Supply to get started.</p>';
-        return;
-    }
-    container.innerHTML = scheduled.map(function(item) {
-        var p    = item.peptide;
-        var du   = dispUnit(p);
-        var dAmt = dispAmt(p.dailyDose, p);
-        var col  = getPeptideColor(p);
-        var sched = effectiveSchedule(p) || {};
-        var isRandom  = sched.mode === 'random';
-        var times = (sched.times && sched.times.length > 1);
-        var timeHint = isRandom ? ' · as needed' : (item.time ? ' · ' + item.time : '');
-        var slotLabel = times ? (item.slotIndex === 0 ? ' (AM)' : item.slotIndex === 1 ? ' (PM)' : ' #' + (item.slotIndex + 1)) : '';
-        var ri = calcReconInfo(p);
-        var unitsHint = (ri && p.dailyDose) ? '<span style="color:' + col + ';font-weight:700;">' + ri.units.toFixed(1) + ' units</span> · ' : '';
-        return '<div class="dash-dose-row">' +
-            '<span class="color-dot" style="background:' + col + ';width:10px;height:10px;flex-shrink:0;"></span>' +
-            '<div class="dash-dose-info">' +
-                '<span class="dash-dose-name">' + escapeHtml(p.name) + escapeHtml(slotLabel) + '</span>' +
-                '<span class="dash-dose-detail">' + unitsHint + (dAmt || '—') + ' ' + du + timeHint + '</span>' +
-            '</div>' +
-            (item.taken
-                ? '<button class="dash-take-btn dash-taken" onclick="undoQuickLog(\'' + item.doseId + '\')">✓ Taken</button>'
-                : '<button class="dash-take-btn" style="border-color:' + col + ';color:' + col + ';" onclick="showSitePickerModal(\'' + p.id + '\',\'' + (item.time || '') + '\')">Take</button>'
-            ) +
-        '</div>';
-    }).join('');
+    // The Today card (stack check-in) lives in redesign.js
+    if (typeof rdRenderToday === 'function') rdRenderToday();
 }
 
 function showSitePickerModal(peptideId, scheduledTime, dateStr) {
@@ -2939,7 +2915,8 @@ async function confirmSitePickerLog() {
     await quickLogDose(sitePickerPeptideId, sitePickerTime, sitePickerSelectedSite, sitePickerDate, overrideDose, overrideUnit);
 }
 
-async function quickLogDose(peptideId, scheduledTime, site, dateStr, overrideDose, overrideUnit) {
+async function quickLogDose(peptideId, scheduledTime, site, dateStr, overrideDose, overrideUnit, opts) {
+    var silent = !!(opts && opts.silent);
     var p = (appData.peptides || []).find(function(x) { return x.id === peptideId; });
     if (!p) return;
     var now      = new Date();
@@ -2949,7 +2926,7 @@ async function quickLogDose(peptideId, scheduledTime, site, dateStr, overrideDos
     var hasOverride = (overrideDose !== null && overrideDose !== undefined && overrideDose > 0);
     var du   = (hasOverride && overrideUnit) ? overrideUnit : dispUnit(p);
     var dAmt = hasOverride ? overrideDose : (dispAmt(p.dailyDose, p) || 0);
-    if (!dAmt) { alert('Set a dose amount for ' + p.name + ' before quick-logging.'); return; }
+    if (!dAmt) { if (!silent) alert('Set a dose amount for ' + p.name + ' before quick-logging.'); return null; }
 
     // Snapshot pre-state so the logged-screen Undo can fully reverse this
     var snapshot = {
@@ -2999,6 +2976,9 @@ async function quickLogDose(peptideId, scheduledTime, site, dateStr, overrideDos
     snapshot.doseId = dose.id;
     logDoseState.peptideId    = p.id;
     logDoseState.lastSnapshot = snapshot;
+
+    // Batch logging (Today card) renders once at the end and skips the overlay
+    if (silent) return snapshot;
 
     renderTodaySchedule();
     renderDashCalendar();
@@ -3137,7 +3117,7 @@ function renderDashDayDetail(dateStr) {
                 actionHtml = '<span style="color:var(--text-secondary);font-size:0.8rem;">—</span>';
             } else {
                 var label = isToday ? 'Take' : 'Log';
-                actionHtml = '<button class="dash-take-btn" style="border-color:' + col + ';color:' + col + ';" onclick="showSitePickerModal(\'' + p.id + '\',\'' + (item.time || '') + '\',\'' + dateStr + '\')">' + label + '</button>';
+                actionHtml = '<button class="dash-take-btn" style="border-color:' + col + ';color:' + col + ';" onclick="rdLogOne(\'' + p.id + '\',\'' + dateStr + '\')">' + label + '</button>';
             }
             return '<div class="dash-dose-row">' +
                 '<span class="color-dot" style="background:' + col + ';width:10px;height:10px;flex-shrink:0;"></span>' +
@@ -3574,6 +3554,9 @@ function renderAll() {
     renderDashboard();
     renderLogDosePlate();
     renderProtocolTemplatesList();
+    rdRenderStack();
+    rdRenderSites();
+    rdApplyNav();
 }
 
 // ── INIT ──────────────────────────────────────────────────────
