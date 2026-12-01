@@ -10,7 +10,7 @@
     <link rel="apple-touch-icon" sizes="1024x1024" href="icon.png">
     <link rel="manifest" href="manifest.json">
     <title>PepBros Tracker</title>
-    <link rel="stylesheet" href="styles.css?v=35">
+    <link rel="stylesheet" href="styles.css?v=36">
 </head>
 <body>
 
@@ -528,6 +528,11 @@
                 <div class="form-group"><label>Cycle Duration (weeks)</label><input type="number" id="edit-cycle-dur" min="1" max="52" placeholder="Optional — blank for no cycle"></div>
                 <div class="form-group"><label>Washout (weeks)</label><input type="number" id="edit-washout-dur" min="0" max="52" placeholder="Blank = 4 wk default"></div>
                 <div class="form-group edit-full-only"><label>Reorder at (vials)</label><input type="number" id="edit-reorder" min="0"></div>
+                <div class="form-group">
+                    <label class="pause-toggle"><input type="checkbox" id="edit-paused" onchange="document.getElementById('edit-paused-until-group').style.display=this.checked?'':'none'"> Paused</label>
+                    <p class="form-hint">Keeps it in Supply but hides it from your daily list.</p>
+                </div>
+                <div class="form-group" id="edit-paused-until-group" style="display:none;"><label>Resume on (optional)</label><input type="date" id="edit-paused-until"></div>
                 <div class="form-group" id="edit-display-unit-group" style="display:none;">
                     <label>Show Doses As</label>
                     <p class="form-hint">For mg peptides — show as mcg (250 mcg) or mg (0.25 mg)</p>
@@ -734,12 +739,12 @@
     </div>
 </div>
 
-<script src="data.js?v=35"></script>
-<script src="db.js?v=35"></script>
-<script src="app.js?v=35"></script>
+<script src="data.js?v=36"></script>
+<script src="db.js?v=36"></script>
+<script src="app.js?v=36"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="auth.js?v=35"></script>
-<script src="sync.js?v=35"></script>
+<script src="auth.js?v=36"></script>
+<script src="sync.js?v=36"></script>
 <script>
 if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('/peptide-tracker/sw.js').catch(function() {});

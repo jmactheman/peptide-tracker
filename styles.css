@@ -252,6 +252,9 @@ button {
 .status-low      { background:rgba(245,158,11,0.15); color:var(--warning); }
 .status-critical { background:rgba(239,68,68,0.15);  color:var(--danger); }
 .status-cycle    { background:rgba(139,92,246,0.15); color:var(--purple); }
+.status-paused   { background:rgba(113,113,122,0.18); color:var(--text-secondary); }
+.pause-toggle { display:flex; align-items:center; gap:8px; cursor:pointer; }
+.pause-toggle input { width:auto; margin:0; }
 
 /* ── RECON / DOSE CALC ───────────────────────────────────── */
 .recon-section { margin-top:14px; padding-top:14px; border-top:1px dashed var(--border); }

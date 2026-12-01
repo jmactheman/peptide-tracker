@@ -692,7 +692,7 @@ function renderSupply() {
 
         html += '<div class="peptide-card ' + (acyc ? 'has-active-cycle' : '') + '" style="border-color:' + pColor + '40;">' +
             cycleStripe +
-            '<h3><span class="color-dot" style="background:' + pColor + ';"></span>' + eName + (acyc ? ' <span class="status-badge status-cycle">● Active</span>' : '') + '</h3>' +
+            '<h3><span class="color-dot" style="background:' + pColor + ';"></span>' + eName + (acyc ? ' <span class="status-badge status-cycle">● Active</span>' : '') + pausedBadge(p) + '</h3>' +
             '<div class="peptide-info">' +
             (st ? '<div class="peptide-info-row"><span class="info-label">Vials on Hand</span><span class="info-value">' + p.vialsOnHand + ' <span class="status-badge ' + st.cls + '">' + st.txt + '</span></span></div>' : '') +
             (!simple ? '<div class="peptide-info-row"><span class="info-label">Size</span><span class="info-value">' + p.mgPerVial + ' ' + p.unit + '/vial</span></div>' : '') +
@@ -795,6 +795,9 @@ function openEdit(id) {
     document.getElementById('edit-display-unit').value    = (p.displayUnit === 'mg') ? 'mg' : 'mcg';
     document.getElementById('edit-quick-dose-unit').value = peptideToQuickDoseUnit(p);
     document.getElementById('edit-tracking-mode').value   = p.trackingMode || 'simple';
+    document.getElementById('edit-paused').checked        = !!p.paused;
+    document.getElementById('edit-paused-until').value    = p.pausedUntil || '';
+    document.getElementById('edit-paused-until-group').style.display = p.paused ? '' : 'none';
     editSelectedColor = p.color || PEPTIDE_COLORS[0];
     buildColorPicker('edit-color-picker', function(c) { editSelectedColor = c; }, editSelectedColor);
     buildScheduleUI('edit-sched-container', p.schedule || null);
@@ -841,6 +844,8 @@ document.getElementById('edit-form').addEventListener('submit', async function(e
     p.reorderThreshold = parseInt(document.getElementById('edit-reorder').value) || 5;
     p.color            = editSelectedColor;
     p.schedule         = readScheduleUI('edit-sched-container');
+    p.paused           = document.getElementById('edit-paused').checked;
+    p.pausedUntil      = p.paused ? (document.getElementById('edit-paused-until').value || null) : null;
     try { await dbPut('peptides', p); } catch(err) { alert('Save failed: ' + err.message); return; }
     renderSupply();
     updateDoseDropdown();
@@ -2698,7 +2703,25 @@ function peptideInWashoutOn(p, dateStr) {
     });
 }
 
+// True if the peptide is paused on the given date: kept in Supply but off the
+// daily schedule. `pausedUntil` (YYYY-MM-DD) auto-resumes on that date; with no
+// date it stays paused until the user un-pauses it.
+function peptidePausedOn(p, dateStr) {
+    if (!p || !p.paused) return false;
+    return !p.pausedUntil || dateStr < p.pausedUntil;
+}
+
+function pausedBadge(p) {
+    if (!peptidePausedOn(p, localDateStr())) return '';
+    var txt = p.pausedUntil
+        ? 'Paused until ' + new Date(p.pausedUntil + 'T00:00:00').toLocaleDateString('en-US', { month:'short', day:'numeric' })
+        : 'Paused';
+    return ' <span class="status-badge status-paused">' + txt + '</span>';
+}
+
 function isScheduledOn(p, dateStr) {
+    // Paused → kept in Supply, but not on the daily schedule.
+    if (peptidePausedOn(p, dateStr)) return false;
     // Off-cycle in washout → not on the schedule, don't list it.
     if (peptideInWashoutOn(p, dateStr)) return false;
     var sched = effectiveSchedule(p);
