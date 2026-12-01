@@ -2704,11 +2704,18 @@ function peptideInWashoutOn(p, dateStr) {
     });
 }
 
+// True if the peptide is paused on the given date. `pausedUntil` (YYYY-MM-DD)
+// auto-resumes on that date; with no date it stays paused until un-paused.
+function peptidePausedOn(p, dateStr) {
+    if (!p || !p.paused) return false;
+    return !p.pausedUntil || dateStr < p.pausedUntil;
+}
+
 function isScheduledOn(p, dateStr) {
     // Off-cycle in washout → not on the schedule, don't list it.
     if (peptideInWashoutOn(p, dateStr)) return false;
     // Paused from the Stack tab → kept, but not scheduled.
-    if (p.paused) return false;
+    if (peptidePausedOn(p, dateStr)) return false;
     var sched = effectiveSchedule(p);
     if (!sched || !sched.mode) return false;
     var d   = new Date(dateStr + 'T00:00:00');
@@ -2937,7 +2944,9 @@ async function quickLogDose(peptideId, scheduledTime, site, dateStr, overrideDos
         prevSelectedSite:  site || null
     };
 
-    if (p.reconstituted) {
+    // With supply tracking off, the mixed vial is only a standing concentration
+    // (it turns the dose into syringe units) and is never drawn down.
+    if (p.reconstituted && rdTrackOn()) {
         // Convert the dose into the peptide's canonical vial-depletion unit
         // (mcg for mg-vials, IU for IU-vials, mL for mL-vials), respecting
         // whatever unit the user actually entered in the site-picker.

@@ -35,6 +35,16 @@ function rdDateMinus(dateStr, n) {
     return localDateStr(d);
 }
 
+// Supply tracking: an explicit choice wins; otherwise it stays on only for
+// people who already track vials, and is off for everyone new.
+function rdTrackOn() {
+    var s = appData.settings && appData.settings.trackSupply;
+    if (typeof s === 'boolean') return s;
+    return (appData.peptides || []).some(function (p) { return p.trackingMode === 'full'; });
+}
+function rdPaused(p) { return peptidePausedOn(p, localDateStr()); }
+function rdAsNeeded(p) { return (effectiveSchedule(p) || {}).mode === 'random'; }
+
 // ── Sites ────────────────────────────────────────────────────
 function rdSites() {
     var s = appData.settings && appData.settings.sites;
@@ -113,6 +123,7 @@ function rdTodayGroups() {
     var skipped = rdSkipped();
     var by = {};
     getTodaysSchedule().forEach(function (it) {
+        if (rdAsNeeded(it.peptide)) return;
         var key = rdSlotKey(it.time);
         it.key = it.peptide.id + '|' + it.slotIndex;
         it.skipped = !it.taken && skipped.indexOf(it.key) > -1;
@@ -213,6 +224,20 @@ function rdRenderToday() {
         }).join('');
     }
 
+    // As-needed peptides: never part of "Log all", one tap each when taken
+    var opt = rdEl('rd-opt');
+    if (opt) {
+        var today = localDateStr();
+        var extra = (appData.peptides || []).filter(function (p) { return rdAsNeeded(p) && isScheduledOn(p, today) && rdBaseAmt(p); });
+        opt.innerHTML = extra.map(function (p) {
+            var n = (appData.doses || []).filter(function (d) { return d.peptideId === p.id && d.date === today; }).length;
+            return '<div class="rd-row"><span class="rd-dot" style="background:' + getPeptideColor(p) + '"></span>' +
+                   '<div class="rd-row-main"><div class="rd-row-name">' + escapeHtml(p.name) + '</div><div class="rd-row-sub">' +
+                   rdAmtLabel(p, rdBaseAmt(p)) + ' · as needed' + (n ? ' · logged today' + (n > 1 ? ' ×' + n : '') : '') + '</div></div>' +
+                   '<button type="button" class="rd-ghost" data-rd="logone" data-id="' + p.id + '">' + (n ? 'Log again' : 'Log') + '</button></div>';
+        }).join('');
+    }
+
     // Yesterday catch-up: only when a whole scheduled day went unlogged
     var c = rdEl('rd-catch');
     if (c) {
@@ -233,7 +258,7 @@ function rdMissedFor(dateStr) {
     if ((appData.doses || []).some(function (d) { return d.date === dateStr; })) return [];
     return getScheduleForDay(dateStr).filter(function (it) {
         var p = it.peptide;
-        return p.dailyDose && p.createdAt && localDateStr(new Date(p.createdAt)) <= dateStr;
+        return !rdAsNeeded(p) && p.dailyDose && p.createdAt && localDateStr(new Date(p.createdAt)) <= dateStr;
     });
 }
 
@@ -314,17 +339,18 @@ function rdRenderStack() {
             if (!items.length) return '';
             return '<div class="rd-sect">' + s.short + (s.time ? ' · ' + ldFormatTime12(s.time) : '') + '</div>' + items.map(function (p) {
                 var base = rdBaseAmt(p);
-                var sub = (base ? rdAmtLabel(p, base) : 'no dose set') + ' · ' + (p.paused ? 'paused' : rdFreqText(p));
-                return '<div class="rd-row' + (p.paused ? ' rd-paused' : '') + '">' +
+                var paused = rdPaused(p);
+                var sub = (base ? rdAmtLabel(p, base) : 'no dose set') + ' · ' + (paused ? 'paused' : rdFreqText(p));
+                return '<div class="rd-row' + (paused ? ' rd-paused' : '') + '">' +
                     '<span class="rd-dot" style="background:' + getPeptideColor(p) + '"></span>' +
                     '<button type="button" class="rd-row-main rd-tap" data-rd="editpep" data-id="' + p.id + '">' +
                         '<div class="rd-row-name">' + escapeHtml(p.name) + '</div><div class="rd-row-sub">' + sub + '</div></button>' +
-                    (p.paused ? '<button type="button" class="rd-undo" data-rd="remove" data-id="' + p.id + '">Remove</button>' : '') +
-                    '<button type="button" class="rd-sw" data-rd="pause" data-id="' + p.id + '" aria-pressed="' + !p.paused + '" aria-label="Taking ' + escapeHtml(p.name) + '"></button></div>';
+                    (paused ? '<button type="button" class="rd-undo" data-rd="remove" data-id="' + p.id + '">Remove</button>' : '') +
+                    '<button type="button" class="rd-sw" data-rd="pause" data-id="' + p.id + '" aria-pressed="' + !paused + '" aria-label="Taking ' + escapeHtml(p.name) + '"></button></div>';
             }).join('');
         }).join('');
     }
-    var on = !!(appData.settings && appData.settings.trackSupply);
+    var on = rdTrackOn();
     var sw = rdEl('rd-track');
     if (sw) sw.setAttribute('aria-pressed', String(on));
     var note = rdEl('rd-track-note');
@@ -332,7 +358,7 @@ function rdRenderStack() {
 }
 
 function rdApplyNav() {
-    var on = !!(appData.settings && appData.settings.trackSupply);
+    var on = rdTrackOn();
     document.querySelectorAll('.bnav-btn[data-tab="supply"], #desktop-tabs [data-tab="supply"]').forEach(function (b) {
         b.style.display = on ? '' : 'none';
     });
@@ -417,6 +443,7 @@ async function rdSaveAdd() {
 var RD_ACTIONS = {
     add: function () { rdOpenAdd(); },
     log: function () { rdLog(); },
+    logone: function (b) { rdLogOne(b.dataset.id, null); },
     undo: function () { rdUndo(); },
     pick: function (b) { RD.off[b.dataset.k] = !RD.off[b.dataset.k]; rdRenderToday(); },
     units: function (b) { RD.edit = b.dataset.k; rdRenderToday(); },
@@ -439,13 +466,14 @@ var RD_ACTIONS = {
     pause: async function (b) {
         var p = (appData.peptides || []).find(function (x) { return x.id === b.dataset.id; });
         if (!p) return;
-        p.paused = !p.paused;
-        try { await dbPut('peptides', p); } catch (e) { p.paused = !p.paused; }
+        p.paused = !rdPaused(p);
+        p.pausedUntil = null;
+        try { await dbPut('peptides', p); } catch (e) { /* stays as shown; next render reflects memory */ }
         renderDashboard();
     },
     remove: async function (b) { await deletePeptide(b.dataset.id); renderDashboard(); },
     track: function () {
-        appData.settings.trackSupply = !appData.settings.trackSupply;
+        appData.settings.trackSupply = !rdTrackOn();
         saveSettings(); rdRenderStack(); rdApplyNav();
     },
     sitetoggle: function (b) {

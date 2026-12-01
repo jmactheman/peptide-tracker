@@ -98,6 +98,7 @@ button.rd-row-main { background: transparent; border: 0; color: inherit; padding
 .rd-row-sub { font-size: 13px; color: var(--text-secondary); }
 .rd-row.rd-paused .rd-row-main, .rd-row.rd-paused .rd-dot { opacity: .5; }
 .rd-catch { border-style: dashed; flex-wrap: wrap; }
+.rd-catch .rd-row-main { flex-basis: 100%; }
 .rd-acts { display: flex; gap: 8px; }
 .rd-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; }
 .rd-okdot { flex: none; width: 26px; height: 26px; border-radius: 50%; background: var(--success); color: #06200f; display: grid; place-items: center; font-size: 14px; font-weight: 700; }
